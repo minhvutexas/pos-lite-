@@ -39,6 +39,11 @@ describe("customer feedback on the introduction page", () => {
     expect(url.searchParams.get("body")).toContain("What can we do better?");
   });
 
+  it("ends with a note that it can save a bad review", () => {
+    expect(landingPage({ signupOpen: true, contact }).indexOf("This feature can save you a bad review.")).toBeGreaterThan(0);
+    expect(landingPage({ signupOpen: true, contact, lang: "vi" })).toContain("Tính năng này có thể giúp bạn tránh một đánh giá xấu.");
+  });
+
   it("translates the labels to Vietnamese", () => {
     const html = landingPage({ signupOpen: true, contact, lang: "vi" });
     expect(html).toContain("Bạn thấy dịch vụ thế nào?");
@@ -49,6 +54,6 @@ describe("customer feedback on the introduction page", () => {
 
   it("reads the review link from POS_REVIEW_URL", () => {
     expect(contactFromEnv({ POS_REVIEW_URL: "https://g.page/r/x/review" }).reviewUrl).toBe("https://g.page/r/x/review");
-    expect(contactFromEnv({}).reviewUrl).toBe("");
+    expect(contactFromEnv({}).reviewUrl).toBe("https://g.page/r/CS5usO7Cnoh-EAI/review");
   });
 });
