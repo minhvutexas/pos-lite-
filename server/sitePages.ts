@@ -48,6 +48,11 @@ const BASE_CSS = `
   .notice { background: var(--accent-soft); color: #4c1d95; border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; margin: 0 0 16px; }
 `;
 
+/**
+ * Cloudflare's "Email Address Obfuscation" replaces email addresses with a script that writes
+ * them back in. These pages allow no scripts (see html() in http.ts), so the addresses showed up
+ * blank. The email_off comments around the body tell Cloudflare to leave them alone.
+ */
 function page(title: string, body: string, extraCss = "", { index = false } = {}): string {
   return `<!doctype html>
 <html lang="en">
@@ -60,7 +65,9 @@ ${index ? `<meta name="description" content="A simple point-of-sale for nail sal
 <style>${BASE_CSS}${extraCss}</style>
 </head>
 <body>
+<!--email_off-->
 ${body}
+<!--/email_off-->
 </body>
 </html>`;
 }
