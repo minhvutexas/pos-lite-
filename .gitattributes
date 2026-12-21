@@ -1,0 +1,10 @@
+# Normalize text files to LF in the repository.
+* text=auto eol=lf
+# Shell scripts and env files must keep Unix line endings or bash fails on Linux.
+*.sh text eol=lf
+*.env text eol=lf
+pos.env.example text eol=lf
+# Binary files
+*.png binary
+*.jpg binary
+*.ico binary
