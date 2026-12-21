@@ -114,6 +114,10 @@ export type Settings = {
   address: string;
   phone: string;
   taxRatePct: number;
+  /** Off: no points are earned or used, and points are hidden on every screen. */
+  rewardsEnabled: boolean;
+  /** Points every paid visit earns, on top of the points per dollar. */
+  pointsPerVisit: number;
   pointsPerDollar: number;
   pointValueCents: number;
   halfTurnBelowCents: number;

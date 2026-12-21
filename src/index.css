@@ -150,6 +150,7 @@ select.warn { border-color: var(--warn); background: #fffbeb; }
 .page-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .page-head h1 { margin: 0; display: flex; gap: 0.5rem; align-items: center; }
 .page-head .search { width: 260px; }
+.page-head select { width: auto; }
 .page > h2 { margin: 0.5rem 0 -0.5rem; }
 .cards-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
 
@@ -207,7 +208,8 @@ td.num.row { display: flex; justify-content: flex-end; margin: 0; }
 .turn-name { font-weight: 700; }
 .turn-count { margin-left: auto; font-weight: 800; font-size: 1.1rem; }
 .busy { font-size: 0.7rem; font-weight: 700; color: #fff; background: var(--warn); border-radius: 6px; padding: 0.05rem 0.35rem; }
-.turn-actions { display: flex; justify-content: flex-end; gap: 0.2rem; padding: 0 0.3rem 0.3rem; }
+.turn-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.15rem; padding: 0 0.3rem 0.3rem; }
+.turn-actions .btn.sm { padding: 0.3rem 0.45rem; min-width: 34px; }
 .hint { margin-top: 1rem; }
 
 /* ---------- modals ---------- */
