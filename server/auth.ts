@@ -30,7 +30,7 @@ const MANAGER_MS = 12 * 3_600_000;
 /** lastSeen is written to disk at most this often, to avoid a write on every request. */
 const TOUCH_MS = 6 * 3_600_000;
 export const MIN_PASSWORD = 8;
-const USERNAME = /^[a-z0-9._-]{2,32}$/;
+export const USERNAME = /^[a-z0-9._-]{2,32}$/;
 export const PIN = /^\d{4,8}$/;
 
 function hashSecret(secret: string): string {

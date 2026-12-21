@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Connect, Plugin } from "vite";
 import type { PrintDoc } from "../src/domain/printDoc";
 import type { PrinterSettings } from "../src/domain/types";
@@ -12,108 +11,14 @@ import {
 } from "./printer";
 import type { PrintPolicy } from "./printPolicy";
 import { BadActionError, SharedState } from "./sharedState";
+import { createPlatform, ownerAuth } from "./platform";
+import { Salons } from "./salons";
+import {
+  clientIp, cookieToken, html, MAX_PRINT_BODY, readBody, readJson, redirect, safeNext, send, setSessionCookie,
+} from "./http";
 
-const MAX_BODY = 50 * 1024 * 1024;
-/** Printer requests are a few KB; no need to accept a backup-sized body. */
-const MAX_PRINT_BODY = 256 * 1024;
-
-function readBody(req: IncomingMessage, max = MAX_BODY): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    req.on("data", (c: Buffer) => {
-      size += c.length;
-      if (size > max) {
-        reject(new BadActionError("Request too large."));
-        req.destroy();
-      } else chunks.push(c);
-    });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
-  });
-}
-
-async function readJson(req: IncomingMessage, maxBody = MAX_BODY): Promise<unknown> {
-  const text = await readBody(req, maxBody);
-  try {
-    return JSON.parse(text || "{}");
-  } catch {
-    throw new BadActionError("Body is not JSON.");
-  }
-}
-
-function send(res: ServerResponse, status: number, body: unknown) {
-  res.statusCode = status;
-  res.setHeader("Content-Type", "application/json");
-  res.setHeader("Cache-Control", "no-store");
-  res.end(JSON.stringify(body));
-}
-
-export const COOKIE = "pos_session";
 export const FIRST_LOGIN_FILE = "first-login.txt";
-
-function cookieToken(req: IncomingMessage): string | undefined {
-  for (const part of (req.headers.cookie ?? "").split(";")) {
-    const [k, ...v] = part.trim().split("=");
-    if (k === COOKIE) return decodeURIComponent(v.join("="));
-  }
-  return undefined;
-}
-
-function isHttps(req: IncomingMessage): boolean {
-  return (
-    process.env.POS_COOKIE_SECURE === "1" ||
-    (req.socket as { encrypted?: boolean }).encrypted === true ||
-    String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim() === "https"
-  );
-}
-
-function setSessionCookie(req: IncomingMessage, res: ServerResponse, token: string, maxAgeSec: number) {
-  const parts = [`${COOKIE}=${encodeURIComponent(token)}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${maxAgeSec}`];
-  if (isHttps(req)) parts.push("Secure");
-  res.setHeader("Set-Cookie", parts.join("; "));
-}
-
-/**
- * The visitor's address, used to limit wrong passwords per address. POS_TRUST_PROXY says which
- * header to believe, so a visitor can't make up an address to get around the limit:
- * - unset: the connection's own address (no proxy in front).
- * - "cloudflare": CF-Connecting-IP, which Cloudflare (and Cloudflare Tunnel) sets and replaces
- *   on every request, whatever the visitor sends.
- * - "1": the LAST X-Forwarded-For entry, the one added by your own proxy (nginx, Caddy).
- *   Earlier entries come from the visitor and can be faked.
- */
-export function clientIp(req: IncomingMessage, trust = process.env.POS_TRUST_PROXY): string {
-  if (trust === "cloudflare") {
-    const cf = String(req.headers["cf-connecting-ip"] ?? "").trim();
-    if (cf) return cf;
-  } else if (trust === "1") {
-    const fwd = String(req.headers["x-forwarded-for"] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-    if (fwd.length) return fwd[fwd.length - 1];
-  }
-  return req.socket.remoteAddress ?? "?";
-}
-
-/** Only same-site paths, so the login page can't be used to send people elsewhere. */
-function safeNext(v: string | null | undefined): string {
-  return v && v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") && !v.startsWith("/login") ? v : "/";
-}
-
-function redirect(res: ServerResponse, to: string, status = 303) {
-  res.statusCode = status;
-  res.setHeader("Location", to);
-  res.setHeader("Cache-Control", "no-store");
-  res.end();
-}
-
-function html(res: ServerResponse, status: number, body: string) {
-  res.statusCode = status;
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
-  res.setHeader("X-Frame-Options", "DENY");
-  res.setHeader("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'none'");
-  res.end(body);
-}
+export { clientIp, COOKIE } from "./http";
 
 /**
  * Sign-in for the whole site, then the /api routes: shared data for all devices,
@@ -287,34 +192,41 @@ export function createApi(store: SharedState, auth: Auth, printPolicy: PrintPoli
 }
 
 /**
- * Adds the API to `vite` (npm run dev) and `vite preview` (start.sh).
- * Data is saved in POS_DATA_DIR, or ./data next to the app.
+ * Adds the site (introduction page, sign-up, site owner page) and each salon's API to
+ * `vite` (npm run dev) and `vite preview` (start.sh). Data is saved in POS_DATA_DIR, or ./data next to the app.
  */
 export function posServer(): Plugin {
   let api: Connect.NextHandleFunction | undefined;
   const getApi = () => {
     if (!api) {
       const dir = path.resolve(process.env.POS_DATA_DIR || "data");
-      const store = new SharedState(dir);
-      console.log(`[pos-unijv] Saving salon data in ${store.file}`);
-      const auth = new Auth(dir, store.legacyPin);
-      const first = auth.ensureFirstUser();
-      if (first) {
-        const note = path.join(dir, FIRST_LOGIN_FILE);
-        if (first.generated) {
-          fs.writeFileSync(note, `Username: ${first.username}\nPassword: ${first.password}\n\nChange it after signing in (Settings > Accounts). This file is deleted when you do.\n`, { mode: 0o600 });
-          console.log(`[pos-unijv] Created the first account. Username: ${first.username}  Password: ${first.password}`);
-          console.log(`[pos-unijv] (also saved in ${note}). Change it after signing in: Settings > Accounts.`);
-        } else {
-          console.log(`[pos-unijv] Created the first account "${first.username}" from POS_ADMIN_USER / POS_ADMIN_PASSWORD.`);
+      const salons = new Salons(dir);
+      console.log(`[pos-unijv] Saving data in ${dir} (salons in ${salons.file})`);
+      // A salon that used this server before sign-ups keeps its data and signs in with this salon ID.
+      const adopted = salons.adoptSingleSalon((process.env.POS_DEFAULT_SALON || "main").trim().toLowerCase());
+      if (adopted) {
+        console.log(`[pos-unijv] Your existing salon data is now the salon "${adopted.id}". Sign in with salon ID ${adopted.id}.`);
+        const { auth } = salons.open(adopted.id);
+        const first = auth.ensureFirstUser();
+        if (first) {
+          const note = path.join(dir, FIRST_LOGIN_FILE);
+          if (first.generated) {
+            fs.writeFileSync(note, `Salon ID: ${adopted.id}\nUsername: ${first.username}\nPassword: ${first.password}\n\nChange it after signing in (Settings > Accounts). This file is deleted when you do.\n`, { mode: 0o600 });
+            console.log(`[pos-unijv] Created the first account. Salon ID: ${adopted.id}  Username: ${first.username}  Password: ${first.password}`);
+          } else {
+            console.log(`[pos-unijv] Created the first account "${first.username}" from POS_ADMIN_USER / POS_ADMIN_PASSWORD.`);
+          }
         }
       }
+      const owner = ownerAuth(dir);
       const policy = defaultPrintPolicy();
       console.log(policy.enabled
         ? `[pos-unijv] Server printing on: network printers in ${policy.hostsLabel}, ports ${policy.ports.join(",")}` +
           `, CUPS queues: ${policy.cupsNames?.join(",") ?? "any installed"}`
         : "[pos-unijv] Server printing off (POS_SERVER_PRINTING=off): devices use their print dialog");
-      api = createApi(store, auth, policy);
+      const signupOpen = process.env.POS_SIGNUP !== "off";
+      console.log(`[pos-unijv] Salon sign-ups are ${signupOpen ? "open at /signup" : "closed (POS_SIGNUP=off)"}. ${salons.pendingCount()} waiting for approval at /admin.`);
+      api = createPlatform(salons, owner, { printPolicy: policy, signupOpen });
     }
     return api;
   };
