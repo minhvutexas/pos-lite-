@@ -70,6 +70,8 @@ describe("public site", () => {
     expect(page).toContain("The front desk for your nail salon");
     expect(page).toContain('href="/signup"');
     expect(page).not.toContain("<script");
+    // Cloudflare must not swap the contact email for a script these pages can't run.
+    expect(page).toMatch(/<!--email_off-->[\s\S]*hello@example\.com[\s\S]*<!--\/email_off-->/);
     // App code and data stay closed.
     expect((await get("/assets/index.js")).status).toBe(302);
     expect((await get("/api/state")).status).toBe(401);
