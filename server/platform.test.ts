@@ -200,6 +200,28 @@ describe("salon sign-up and approval", () => {
 });
 
 describe("site owner account", () => {
+  it("switches to the username and password from pos.env, even after a random one was made", async () => {
+    ownerAuth(dir, {});
+    expect(fs.existsSync(path.join(dir, "platform", "owner-login.txt"))).toBe(true);
+    // The old random-password account is replaced by the one from pos.env.
+    let owner = ownerAuth(dir, { POS_OWNER_USER: "Minh", POS_OWNER_PASSWORD: "my-own-pass-1" });
+    expect(owner.listUsers().map((u) => u.username)).toEqual(["minh"]);
+    expect(() => owner.login("minh", "my-own-pass-1", "ip")).not.toThrow();
+    expect(fs.existsSync(path.join(dir, "platform", "owner-login.txt"))).toBe(false);
+    // A changed password in pos.env wins after a restart, and old sign-ins stop working.
+    const old = owner.login("minh", "my-own-pass-1", "ip");
+    owner = ownerAuth(dir, { POS_OWNER_USER: "minh", POS_OWNER_PASSWORD: "newer-pass-22" });
+    expect(owner.check(old)).toBeNull();
+    expect(() => owner.login("minh", "my-own-pass-1", "ip")).toThrow();
+    const current = owner.login("minh", "newer-pass-22", "ip");
+    // Restarting with the same settings keeps you signed in; a too-short password is ignored.
+    owner = ownerAuth(dir, { POS_OWNER_USER: "minh", POS_OWNER_PASSWORD: "newer-pass-22" });
+    expect(owner.check(current)).not.toBeNull();
+    owner = ownerAuth(dir, { POS_OWNER_USER: "minh", POS_OWNER_PASSWORD: "short" });
+    expect(owner.check(current)).not.toBeNull();
+    expect(() => owner.login("minh", "newer-pass-22", "ip")).not.toThrow();
+  });
+
   it("makes a random password once and saves it for you", () => {
     const owner = ownerAuth(dir, {});
     expect(owner.listUsers().map((u) => u.username)).toEqual(["owner"]);
