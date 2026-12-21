@@ -31,7 +31,6 @@ export type SalonRecord = {
 
 export type SignUp = {
   salonName: string;
-  salonId: string;
   ownerName: string;
   email: string;
   phone?: string;
@@ -42,9 +41,9 @@ export type SignUp = {
 
 export type OpenSalon = { record: SalonRecord; store: SharedState; auth: Auth };
 
-/** 3–30 lowercase letters, numbers and dashes, not starting or ending with a dash. */
-export const SALON_ID = /^[a-z0-9](?:[a-z0-9-]{1,28})[a-z0-9]$/;
-const RESERVED = new Set(["admin", "api", "assets", "login", "logout", "signup", "static", "www", "pos", "unijv", "root", "owner"]);
+/** Salon IDs given at sign-up: 00001, 00002, … in order, up to 99999. */
+export const SALON_NUMBER = /^\d{5}$/;
+export const MAX_SALON_NUMBER = 99_999;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** GUESS: enough for real salons, small enough that sign-up spam can't fill the disk before you notice. */
 export const MAX_PENDING = 50;
@@ -122,7 +121,6 @@ export class Salons {
   /** Checks a sign-up and makes the salon's folder, first account and manager PIN. It starts pending. */
   signUp(input: SignUp): SalonRecord {
     const salonName = clean(input.salonName, 80);
-    const salonId = clean(input.salonId, 40).toLowerCase();
     const ownerName = clean(input.ownerName, 80);
     const email = clean(input.email, 120).toLowerCase();
     const phone = clean(input.phone, 30);
@@ -131,10 +129,6 @@ export class Salons {
     const pin = String(input.pin ?? "").trim();
 
     if (!salonName) throw new AuthError("Enter your salon's name.");
-    if (!SALON_ID.test(salonId)) throw new AuthError("Salon ID: 3–30 lowercase letters, numbers or dashes, like amazing-nails.");
-    if (RESERVED.has(salonId) || this.get(salonId) || fs.existsSync(path.join(this.root, "salons", salonId))) {
-      throw new AuthError(`The salon ID "${salonId}" is taken. Try another one.`);
-    }
     if (!ownerName) throw new AuthError("Enter your name.");
     if (!EMAIL.test(email)) throw new AuthError("Enter an email address we can reach you at.");
     if (!USERNAME.test(username)) throw new AuthError("Username: 2–32 lowercase letters, numbers, dots, dashes or underscores.");
@@ -143,6 +137,7 @@ export class Salons {
     if (this.pendingCount() >= MAX_PENDING) {
       throw new AuthError("We have too many sign-ups waiting right now. Please try again tomorrow or contact us.", 503);
     }
+    const salonId = this.nextSalonId();
 
     const rel = path.join("salons", salonId);
     const dir = path.join(this.root, rel);
@@ -167,6 +162,16 @@ export class Salons {
       fs.rmSync(dir, { recursive: true, force: true });
       throw e;
     }
+  }
+
+  /** The next free salon ID: one more than the highest given so far, as 5 digits (00001 first). */
+  nextSalonId(): string {
+    let n = 0;
+    for (const r of this.records) if (SALON_NUMBER.test(r.id)) n = Math.max(n, Number(r.id));
+    // A folder left from a sign-up that didn't finish must not be reused.
+    while (n < MAX_SALON_NUMBER && fs.existsSync(path.join(this.root, "salons", String(n + 1).padStart(5, "0")))) n++;
+    if (n >= MAX_SALON_NUMBER) throw new AuthError("Sign-ups are full. Please contact us.", 503);
+    return String(n + 1).padStart(5, "0");
   }
 
   /** Approve, suspend, reject or re-open a salon. Only "active" salons can sign in. */
