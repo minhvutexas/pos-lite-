@@ -24,6 +24,8 @@ The site now serves many salons, each with its own private data, accounts and ma
 - **`/admin`**: your site owner page. Approve, turn down or suspend salons. Sign in with `POS_OWNER_USER` / `POS_OWNER_PASSWORD`, or with the random password printed the first time the server starts (also saved in `data/platform/owner-login.txt`).
 - **`/login`**: staff sign in with the salon ID, their username and password.
 
+**Email on each sign-up:** set `POS_NOTIFY_EMAIL` and the `POS_SMTP_HOST` / `POS_SMTP_PORT` / `POS_SMTP_USER` / `POS_SMTP_PASS` settings in `pos.env` (see `pos.env.example`), restart, and press **Send a test email** on `/admin`. A failed email is only logged; the salon still signs up.
+
 Each salon's data lives in `data/salons/<salon id>/`. The list of salons is `data/salons.json`. A server that ran before sign-ups keeps its data as the salon **`main`** (change with `POS_DEFAULT_SALON`). Set `POS_SIGNUP=off` to close sign-ups. See `pos.env.example`.
 
 ## Run it

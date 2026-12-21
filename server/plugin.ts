@@ -11,6 +11,7 @@ import {
 } from "./printer";
 import type { PrintPolicy } from "./printPolicy";
 import { BadActionError, SharedState } from "./sharedState";
+import { notifierFromEnv } from "./notify";
 import { createPlatform, ownerAuth } from "./platform";
 import { Salons } from "./salons";
 import {
@@ -226,7 +227,8 @@ export function posServer(): Plugin {
         : "[pos-unijv] Server printing off (POS_SERVER_PRINTING=off): devices use their print dialog");
       const signupOpen = process.env.POS_SIGNUP !== "off";
       console.log(`[pos-unijv] Salon sign-ups are ${signupOpen ? "open at /signup" : "closed (POS_SIGNUP=off)"}. ${salons.pendingCount()} waiting for approval at /admin.`);
-      api = createPlatform(salons, owner, { printPolicy: policy, signupOpen });
+      const notifySignup = notifierFromEnv();
+      api = createPlatform(salons, owner, { printPolicy: policy, signupOpen, notifySignup, notifyTo: process.env.POS_NOTIFY_EMAIL?.trim() || null });
     }
     return api;
   };

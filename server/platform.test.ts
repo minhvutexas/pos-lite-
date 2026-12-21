@@ -17,7 +17,11 @@ let server: http.Server;
 let base: string;
 let salons: Salons;
 
+let sent: string[] = [];
+let failMail = false;
 const start = async (signupOpen = true) => {
+  sent = [];
+  failMail = false;
   salons = new Salons(dir);
   salons.adoptSingleSalon("main");
   const owner = ownerAuth(dir, { POS_OWNER_USER: "minh", POS_OWNER_PASSWORD: "owner-pass-1" });
@@ -25,6 +29,11 @@ const start = async (signupOpen = true) => {
     printPolicy: makePrintPolicy({ hosts: "127.0.0.1", ports: "9100" }),
     signupOpen,
     contact: { email: "hello@example.com", phone: "(555) 000-0000" },
+    notifySignup: async (salon) => {
+      if (failMail) throw new Error("mail server down");
+      sent.push(salon.id);
+    },
+    notifyTo: "minh@example.com",
   });
   server = http.createServer((req, res) => api(req, res, () => { res.statusCode = 200; res.end("APP"); }));
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -198,6 +207,33 @@ describe("salon sign-up and approval", () => {
     const res = await form("/admin/salons", { id: "00001", action: "approve" }, owner, { Origin: "https://evil.example" });
     expect(res.status).toBe(403);
     expect(salons.get("00001")!.status).toBe("pending");
+  });
+});
+
+describe("sign-up emails to you", () => {
+  it("sends one per sign-up, and a sign-up still works when the email fails", async () => {
+    await start();
+    await form("/signup", SALON);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sent).toEqual(["00001"]);
+    failMail = true;
+    const res = await form("/signup", SALON);
+    expect(res.status).toBe(200);
+    expect(salons.get("00002")).toBeDefined();
+  });
+
+  it("lets you send a test email from /admin", async () => {
+    await start();
+    const owner = await ownerCookie();
+    expect(await (await get("/admin", owner)).text()).toContain("emailed to <b>minh@example.com</b>");
+    let res = await form("/admin/test-email", {}, owner);
+    expect(res.headers.get("location")).toBe("/admin?done=test-email");
+    expect(sent).toEqual(["00000"]);
+    failMail = true;
+    res = await form("/admin/test-email", {}, owner);
+    const page = await (await get(res.headers.get("location")!, owner)).text();
+    expect(page).toContain("The test email failed: mail server down");
+    expect(salons.list()).toHaveLength(0);
   });
 });
 

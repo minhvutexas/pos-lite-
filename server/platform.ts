@@ -9,7 +9,8 @@ import { phonePage } from "./loginPage";
 import { createApi } from "./plugin";
 import { defaultPrintPolicy } from "./printer";
 import type { PrintPolicy } from "./printPolicy";
-import { type SalonStatus, Salons } from "./salons";
+import type { SignupNotifier } from "./notify";
+import { type SalonRecord, type SalonStatus, Salons } from "./salons";
 import {
   type Contact, contactFromEnv, landingPage, ownerLoginPage, ownerPage, salonLoginPage, signupDonePage, signupPage,
 } from "./sitePages";
@@ -33,6 +34,10 @@ export type PlatformOptions = {
   /** false closes sign-ups (POS_SIGNUP=off): the page says to contact you instead. */
   signupOpen?: boolean;
   contact?: Contact;
+  /** Emails you about each new sign-up (see notify.ts). A failure is only logged. */
+  notifySignup?: SignupNotifier | null;
+  /** Shown on /admin: where sign-up emails go, or null when they are off. */
+  notifyTo?: string | null;
 };
 
 const ADMIN_NOTICES: Record<string, string> = {
@@ -57,6 +62,8 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
   const printPolicy = options.printPolicy ?? defaultPrintPolicy();
   const signupOpen = options.signupOpen ?? true;
   const contact = options.contact ?? contactFromEnv();
+  const notifySignup = options.notifySignup ?? null;
+  const notifyTo = notifySignup ? options.notifyTo ?? "you" : null;
   const apis = new Map<string, Connect.NextHandleFunction>();
   const apiFor = (id: string) => {
     let api = apis.get(id);
@@ -108,8 +115,24 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
           return redirect(res, "/admin");
         }
         if (route === "GET /admin") {
-          const notice = ADMIN_NOTICES[url.searchParams.get("done") ?? ""];
-          return html(res, 200, ownerPage({ salons: salons.list(), owner: me.username, notice, signupOpen }));
+          const done = url.searchParams.get("done") ?? "";
+          const notice = ADMIN_NOTICES[done] ?? (done === "test-email" ? `Test email sent to ${notifyTo}. Check your inbox (and spam).` : undefined);
+          const error = url.searchParams.get("error") ?? undefined;
+          return html(res, 200, ownerPage({ salons: salons.list(), owner: me.username, notice, error, signupOpen, notifyTo }));
+        }
+        if (route === "POST /admin/test-email") {
+          if (!notifySignup) return redirect(res, "/admin");
+          const sample: SalonRecord = {
+            id: "00000", name: "Test Salon (not real)", ownerName: "Test Owner", email: "test@example.com", phone: "",
+            username: "test", status: "pending", createdAt: new Date().toISOString(), dir: "",
+          };
+          try {
+            await notifySignup(sample);
+            return redirect(res, "/admin?done=test-email");
+          } catch (e) {
+            console.error(`[pos-unijv] Test email failed: ${(e as Error).message}`);
+            return redirect(res, `/admin?error=${encodeURIComponent(`The test email failed: ${(e as Error).message}`.slice(0, 300))}`);
+          }
         }
         if (route === "POST /admin/salons") {
           const form = new URLSearchParams(await readBody(req, 10_000));
@@ -145,6 +168,13 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
           const created = salons.signUp({ ...values, password: form.get("password") ?? "", pin: form.get("pin") ?? "" } as never);
           signupByIp.fail(ip);
           console.log(`[pos-unijv] New salon sign-up "${created.id}" (${created.name}, ${created.email}). Approve it at /admin.`);
+          // Don't make the salon wait for the email, and never fail the sign-up over it.
+          if (notifySignup) {
+            notifySignup(created).then(
+              () => console.log(`[pos-unijv] Emailed ${notifyTo} about sign-up "${created.id}".`),
+              (e: Error) => console.error(`[pos-unijv] Could not email about sign-up "${created.id}": ${e.message}`),
+            );
+          }
           return html(res, 200, signupDonePage(created));
         } catch (e) {
           if (!(e instanceof AuthError)) throw e;

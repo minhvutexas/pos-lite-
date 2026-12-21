@@ -465,6 +465,10 @@ const ADMIN_CSS = `
   .acts form { margin: 0; }
   .acts .btn { min-height: 34px; padding: 0 12px; font-size: 0.85rem; }
   .empty { padding: 28px; text-align: center; color: var(--muted); }
+  .mail { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px;
+    background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; color: var(--ink-2); font-size: 0.92rem; }
+  .mail form { margin: 0; }
+  .mail .btn { min-height: 36px; font-size: 0.85rem; }
 `;
 
 const STATUS_LABEL: Record<SalonRecord["status"], string> = { pending: "Waiting", active: "On", suspended: "Suspended", rejected: "Turned down" };
@@ -476,7 +480,9 @@ const ACTIONS: Record<SalonRecord["status"], [string, string, boolean][]> = {
   rejected: [["approve", "Approve", true]],
 };
 
-export function ownerPage({ salons, owner, notice, signupOpen }: { salons: SalonRecord[]; owner: string; notice?: string; signupOpen: boolean }): string {
+export function ownerPage({ salons, owner, notice, error, signupOpen, notifyTo = null }: {
+  salons: SalonRecord[]; owner: string; notice?: string; error?: string; signupOpen: boolean; notifyTo?: string | null;
+}): string {
   const fmtDate = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
   const row = (s: SalonRecord) => `
       <tr>
@@ -511,6 +517,12 @@ export function ownerPage({ salons, owner, notice, signupOpen }: { salons: Salon
     <h1>Salons</h1>
     <p class="sub">${salons.filter((s) => s.status === "active").length} on · ${pending.length} waiting for you · sign-ups are ${signupOpen ? "open" : "closed (POS_SIGNUP=off)"}</p>
     ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
+    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+    <div class="mail">${notifyTo
+      ? `<span>📧 New sign-ups are emailed to <b>${esc(notifyTo)}</b>.</span>
+      <form method="post" action="/admin/test-email"><button class="btn" type="submit">Send a test email</button></form>`
+      : `<span>📧 Sign-up emails are off. Set POS_NOTIFY_EMAIL and the POS_SMTP_ settings in pos.env to get one for each new salon.</span>`}
+    </div>
     <h2>Waiting for approval</h2>
     ${table(pending, "No new sign-ups.")}
     <h2>All other salons</h2>
