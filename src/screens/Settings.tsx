@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { centsToInput, fmt, parseMoney } from "../domain/money";
 import { testPageDoc } from "../domain/printDoc";
+import { pointsEarned } from "../domain/rewards";
 import { normalizeState, seedState } from "../domain/seed";
 import type { PosState, PrinterSettings, Service, Settings as SettingsT, Staff } from "../domain/types";
 import { addAccount, changeMyPassword, getMe, listAccounts, removeAccount, resetPassword, setPin, type Account } from "../state/account";
@@ -57,8 +58,6 @@ function SalonSettings() {
         <label className="field span2">{t("Address")}<input value={s.address} onChange={(e) => set("address", e.target.value)} /></label>
         <label className="field">{t("Sales tax on services (%)")}<input type="number" step="0.01" value={s.taxRatePct} onChange={(e) => set("taxRatePct", num(e.target.value))} /></label>
         <label className="field">{t("Half turn when tech's ticket is under ($)")}<input inputMode="decimal" value={halfTurn} onChange={(e) => { setHalfTurn(e.target.value); setSaved(false); }} /></label>
-        <label className="field">{t("Reward points per $1 spent")}<input type="number" step="0.1" value={s.pointsPerDollar} onChange={(e) => set("pointsPerDollar", num(e.target.value))} /></label>
-        <label className="field">{t("Value of 1 point (cents)")}<input type="number" value={s.pointValueCents} onChange={(e) => set("pointValueCents", Math.floor(num(e.target.value)))} /></label>
         {pinHere && <label className="field">{t("Manager PIN (4–8 digits)")}<input inputMode="numeric" value={s.managerPin} onChange={(e) => set("managerPin", e.target.value.replace(/\D/g, ""))} /></label>}
         <label className="field span2">{t("Receipt footer")}<input value={s.receiptFooter} onChange={(e) => set("receiptFooter", e.target.value)} /></label>
         <label className="field">{t("Receipt language")}
@@ -68,7 +67,26 @@ function SalonSettings() {
           <span className="muted small">{t("Receipts are for customers, so they can use a different language from this screen.")}</span>
         </label>
       </div>
-      <p className="muted small">{t("With these settings, 100 points = {amount} off.", { amount: fmt(100 * s.pointValueCents) })}</p>
+      <h3>{t("Rewards")}</h3>
+      <label className="field checkbox">
+        <input type="checkbox" checked={s.rewardsEnabled} onChange={(e) => set("rewardsEnabled", e.target.checked)} />
+        {t("Customers earn reward points")}
+      </label>
+      {s.rewardsEnabled ? (
+        <>
+          <div className="form-grid">
+            <label className="field">{t("Points per visit")}<input type="number" min={0} step="1" value={s.pointsPerVisit} onChange={(e) => set("pointsPerVisit", Math.floor(num(e.target.value)))} /></label>
+            <label className="field">{t("Reward points per $1 spent")}<input type="number" min={0} step="0.1" value={s.pointsPerDollar} onChange={(e) => set("pointsPerDollar", num(e.target.value))} /></label>
+            <label className="field">{t("Value of 1 point (cents)")}<input type="number" min={0} value={s.pointValueCents} onChange={(e) => set("pointValueCents", Math.floor(num(e.target.value)))} /></label>
+          </div>
+          <p className="muted small">
+            {t("Example: a {amount} visit earns {n} points.", { amount: fmt(5000), n: pointsEarned(s, 5000) })}{" "}
+            {t("With these settings, 100 points = {amount} off.", { amount: fmt(100 * s.pointValueCents) })}
+          </p>
+        </>
+      ) : (
+        <p className="muted small">{t("Rewards are off: no points are earned or used, and points are hidden at check-in, checkout and in the customer list. Customers keep the points they have.")}</p>
+      )}
       <div className="row end">
         {saved && <span className="ok">{t("Saved.")}</span>}
         <button className="btn primary" disabled={!pinOk} onClick={() => {

@@ -101,7 +101,7 @@ export function CheckIn() {
       {step === "services" && (
         <div className="kiosk-step wide">
           <h2>{existing ? t("Welcome back, {name}! What would you like today?", { name: existing.name }) : t("Hi {name}! What would you like today?", { name: customerLabel(name) })}</h2>
-          {existing && <p className="muted">{t("You have {n} reward points.", { n: existing.points })}</p>}
+          {existing && state.settings.rewardsEnabled && <p className="muted">{t("You have {n} reward points.", { n: existing.points })}</p>}
           {services.length === 0 && <p className="muted">{t("Tap Check in, and tell the front desk what you would like.")}</p>}
           {categories.map((c) => (
             <div key={c}>
