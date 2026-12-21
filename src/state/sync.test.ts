@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BadActionError, SharedState } from "../../server/sharedState";
 import type { Action } from "../domain/reducer";
-import { seedState } from "../domain/seed";
+import { demoState } from "../domain/seed";
 import { LOCAL_KEY, RejectedError, SyncClient, type ChangeEvent, type Transport } from "./sync";
 
 const AT = "2026-10-17T15:00:00";
@@ -143,14 +143,14 @@ describe("devices sharing one server", () => {
   it("moves a device's existing data to a brand-new server once", async () => {
     const server = new SharedState(dir);
     const storage = new MemoryStorage();
-    const old = { ...seedState(), customers: [{ id: "C1", name: "Mai", phone: "7135550101", points: 40, visits: 2, totalSpentCents: 9000, createdAt: AT }] };
+    const old = { ...demoState(), customers: [{ id: "C1", name: "Mai", phone: "7135550101", points: 40, visits: 2, totalSpentCents: 9000, createdAt: AT }] };
     storage.setItem(LOCAL_KEY, JSON.stringify(old));
     const pc = new SyncClient(memoryTransport(server).transport, storage);
     await pc.start();
     expect(pc.state.customers.map((c) => c.name)).toEqual(["Mai"]);
 
     const otherStorage = new MemoryStorage();
-    otherStorage.setItem(LOCAL_KEY, JSON.stringify(seedState()));
+    otherStorage.setItem(LOCAL_KEY, JSON.stringify(demoState()));
     const tablet = new SyncClient(memoryTransport(server).transport, otherStorage);
     await tablet.start();
     expect(tablet.state.customers.map((c) => c.name)).toEqual(["Mai"]);

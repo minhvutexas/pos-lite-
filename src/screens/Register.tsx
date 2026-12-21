@@ -134,6 +134,9 @@ function TicketEditor({ ticket, activeStaffId, onCheckout, onDeleted }: {
           <button key={c} className={`tab ${c === category ? "active" : ""}`} onClick={() => setCategory(c)}>{c}</button>
         ))}
       </div>
+      {services.length === 0 && (
+        <p className="empty">No services yet. <a href="#/settings/services">Add your services in Settings</a> to put them on tickets.</p>
+      )}
       <div className="service-grid">
         {services.filter((s) => s.category === category).map((s) => (
           <button
@@ -273,7 +276,9 @@ function TurnPanel({ selectedStaffId, onSelect, busy }: { selectedStaffId: strin
   return (
     <section className="panel turn-panel">
       <div className="panel-head"><h2>Turn list</h2></div>
-      {order.length === 0 && <p className="empty">Nobody clocked in. Tap a name below.</p>}
+      {state.staff.every((s) => !s.active) ? (
+        <p className="empty">No technicians yet. <a href="#/settings/staff">Add your technicians in Settings</a>, then clock them in here.</p>
+      ) : order.length === 0 && <p className="empty">Nobody clocked in. Tap a name below.</p>}
       <ol className="turns">
         {order.map((e, i) => {
           const s = state.staff.find((x) => x.id === e.staffId);

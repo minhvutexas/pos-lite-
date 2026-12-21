@@ -124,6 +124,8 @@ describe("salon sign-up and approval", () => {
     const salonCookie = cookiesOf(login);
     expect(salonCookie).toContain("pos_salon=00001");
     expect(await (await get("/", salonCookie)).text()).toBe("APP");
+    // A new salon starts with no services or technicians: the owner adds their own.
+    expect(await stateOf(salonCookie)).toMatchObject({ services: [], staff: [] });
     expect((await stateOf(salonCookie)).settings).toMatchObject({ salonName: "Amazing Nails", phone: "713-555-0101", managerPin: "" });
     expect(await (await get("/api/me", salonCookie)).json()).toEqual({ username: "lan", manager: false });
 

@@ -12,7 +12,10 @@ const TABS = { salon: "Salon & checkout", printer: "Receipt printer", services: 
 
 export function Settings() {
   const { status } = useStore();
-  const [tab, setTab] = useState<keyof typeof TABS>("salon");
+  const [tab, setTab] = useState<keyof typeof TABS>(() => {
+    const want = window.location.hash.split("/")[2] ?? "";
+    return want in TABS ? (want as keyof typeof TABS) : "salon";
+  });
   // Accounts live on the POS server; without one (plain file hosting) there is no sign-in.
   const tabs = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((t) => t !== "accounts" || status !== "local");
   return (
@@ -228,6 +231,9 @@ function ServiceSettings() {
       <table className="data">
         <thead><tr><th>Category</th><th>Service</th><th className="num">Price</th><th className="num">Minutes</th><th /></tr></thead>
         <tbody>
+          {state.services.length === 0 && (
+            <tr><td colSpan={5} className="empty">No services yet. Tap <b>+ Add service</b> to add your first one, like "Gel Manicure" in "Manicure".</td></tr>
+          )}
           {[...state.services].sort((a, b) => a.category.localeCompare(b.category)).map((s) => (
             <tr key={s.id} className={s.archived ? "voided" : ""}>
               <td>{s.category}</td><td>{s.name}{s.archived && " (hidden)"}</td>
@@ -286,6 +292,9 @@ function StaffSettings() {
       <table className="data">
         <thead><tr><th>Name</th><th className="num">Commission</th><th>Status</th><th /></tr></thead>
         <tbody>
+          {state.staff.length === 0 && (
+            <tr><td colSpan={4} className="empty">No technicians yet. Tap <b>+ Add technician</b> for each person who does services.</td></tr>
+          )}
           {state.staff.map((s) => (
             <tr key={s.id} className={s.active ? "" : "voided"}>
               <td><span className="dot" style={{ background: s.color }} /> {s.name}</td>

@@ -20,7 +20,8 @@ const SCREENS = {
 type ScreenId = keyof typeof SCREENS;
 
 function screenFromHash(): ScreenId {
-  const h = window.location.hash.replace("#/", "");
+  // "#/settings/services" opens Settings on its Services tab.
+  const h = window.location.hash.replace("#/", "").split("/")[0];
   return h in SCREENS ? (h as ScreenId) : "register";
 }
 

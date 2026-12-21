@@ -98,6 +98,7 @@ export function CheckIn() {
         <div className="kiosk-step wide">
           <h2>{existing ? `Welcome back, ${existing.name}!` : `Hi ${name}!`} What would you like today?</h2>
           {existing && <p className="muted">You have {existing.points} reward points.</p>}
+          {services.length === 0 && <p className="muted">Tap Check in, and tell the front desk what you would like.</p>}
           {categories.map((c) => (
             <div key={c}>
               <h3>{c}</h3>

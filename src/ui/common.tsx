@@ -104,7 +104,7 @@ export function PinGate({ children }: { children: ReactNode }) {
       <Keypad value={pin} allowDot={false} onChange={(v) => { setErr(""); setPin(v); }} />
       <button className="btn primary wide" disabled={!pin || busy} onClick={submit}>{busy ? "Checking…" : "Unlock"}</button>
       {err && <p className="error">{err}</p>}
-      <p className="muted small">The first PIN is 1234. Change it in Settings.</p>
+      <p className="muted small">The manager PIN you chose when you signed up. Change it in Settings → Accounts.</p>
     </div>
   );
 }
