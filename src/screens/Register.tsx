@@ -3,7 +3,10 @@ import { fmt, formatPhone, normalizePhone, parseMoney, centsToInput } from "../d
 import { subtotal } from "../domain/ticket";
 import { turnOrder } from "../domain/turns";
 import type { Ticket } from "../domain/types";
+import { atCustomerLimit } from "../domain/plan";
+import { usePlan } from "../state/plan";
 import { newId, nowIso, useStore } from "../state/store";
+import { CustomerLimitNotice } from "../ui/PlanNotice";
 import { elapsed, Modal, StaffChip, useNow } from "../ui/common";
 import { customerLabel, t } from "../i18n/lang";
 import { Checkout } from "./Checkout";
@@ -220,6 +223,8 @@ function CustomerPicker({ ticket, onClose }: { ticket: Ticket; onClose: () => vo
   const { state, dispatch } = useStore();
   const [q, setQ] = useState("");
   const [name, setName] = useState("");
+  const plan = usePlan();
+  const full = !!plan && atCustomerLimit(state, plan);
   const digits = normalizePhone(q);
   const matches = q.trim()
     ? state.customers.filter((c) =>
@@ -243,7 +248,10 @@ function CustomerPicker({ ticket, onClose }: { ticket: Ticket; onClose: () => vo
           </button>
         ))}
       </div>
-      {digits.length === 10 && !state.customers.some((c) => normalizePhone(c.phone) === digits) && (
+      {digits.length === 10 && !state.customers.some((c) => normalizePhone(c.phone) === digits) && full && (
+        <CustomerLimitNotice plan={plan} count={state.customers.length} />
+      )}
+      {digits.length === 10 && !state.customers.some((c) => normalizePhone(c.phone) === digits) && !full && (
         <div className="new-customer">
           <h3>{t("New customer {phone}", { phone: formatPhone(digits) })}</h3>
           <div className="row">

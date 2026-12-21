@@ -568,6 +568,45 @@ export const VI: Record<string, string> = {
   "Salon suspended. Its devices are signed out on their next request.": "Đã tạm khóa tiệm. Các máy của tiệm sẽ bị đăng xuất ở lần dùng kế tiếp.",
   "Sign-up turned down.": "Đã từ chối đơn đăng ký.",
   "Unknown action.": "Thao tác không hợp lệ.",
+
+  // --- Plans: customer limit, gift cards, password reset by the site owner ----------------
+  "Gift cards are not part of your plan yet. Contact us to turn them on.": "Gói của tiệm chưa có thẻ quà tặng. Liên hệ chúng tôi để mở.",
+  "You've reached your limit of {limit} customers.": "Tiệm đã đạt giới hạn {limit} khách hàng.",
+  "You have {n} of {limit} customers.": "Tiệm đang có {n} / {limit} khách hàng.",
+  "Upgrade to a paid plan for more customer storage and support. Contact us at {email} or {phone}.":
+    "Nâng cấp lên gói trả phí để lưu thêm khách hàng và được hỗ trợ. Liên hệ chúng tôi qua {email} hoặc {phone}.",
+  "Existing customers keep working. New clients can still check in as walk-ins.":
+    "Khách hàng cũ vẫn dùng bình thường. Khách mới vẫn check-in được như khách vãng lai.",
+  "New password for {user}: {password}. Give it to them; they can change it in Settings > Accounts.":
+    "Mật khẩu mới của {user}: {password}. Hãy đưa cho họ; họ có thể đổi trong Cài đặt > Tài khoản.",
+  "{n} / {limit} customers": "{n} / {limit} khách hàng",
+  Full: "Đã đầy",
+  "Gift cards on": "Thẻ quà tặng: mở",
+  "Gift cards off": "Thẻ quà tặng: tắt",
+  Manage: "Quản lý",
+  Plan: "Gói",
+  "{n} customers (free)": "{n} khách hàng (miễn phí)",
+  "{n} customers (paid)": "{n} khách hàng (trả phí)",
+  "All salons": "Tất cả các tiệm",
+  "Customer limit": "Giới hạn khách hàng",
+  "Free salons can keep {n} customers. When a salon pays, raise its limit.": "Tiệm miễn phí lưu được {n} khách hàng. Khi tiệm trả phí, hãy nâng giới hạn.",
+  Limit: "Giới hạn",
+  "Save limit": "Lưu giới hạn",
+  "On. The salon can sell gift cards and take them at checkout.": "Đang mở. Tiệm có thể bán thẻ quà tặng và nhận thẻ khi tính tiền.",
+  "Off. The salon doesn't see gift cards until you turn them on.": "Đang tắt. Tiệm không thấy thẻ quà tặng cho đến khi bạn mở.",
+  "Turn gift cards off": "Tắt thẻ quà tặng",
+  "Turn gift cards on": "Mở thẻ quà tặng",
+  "Reset a password": "Đặt lại mật khẩu",
+  "For a salon user who forgot their password. They are signed out on every device and sign in with the new one.":
+    "Cho người dùng của tiệm quên mật khẩu. Họ sẽ bị đăng xuất trên mọi máy và đăng nhập lại bằng mật khẩu mới.",
+  "New password": "Mật khẩu mới",
+  "Leave empty to make one": "Để trống để tạo tự động",
+  "This salon has no accounts.": "Tiệm này chưa có tài khoản.",
+  "Customer limit saved.": "Đã lưu giới hạn khách hàng.",
+  "Gift cards turned on. The salon sees them the next time a screen loads.": "Đã mở thẻ quà tặng. Tiệm sẽ thấy khi tải lại màn hình.",
+  "Gift cards turned off.": "Đã tắt thẻ quà tặng.",
+  "Gift cards are turned off for this salon.": "Thẻ quà tặng đang tắt cho tiệm này.",
+
   // --- Customer feedback on the introduction page ---
   "How was your experience?": "Bạn thấy dịch vụ thế nào?",
   "Already using POS UniJV at your salon? Tap a button below to let us know.": "Tiệm bạn đang dùng POS UniJV? Bấm một nút bên dưới để cho chúng tôi biết.",

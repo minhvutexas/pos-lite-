@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { IncomingMessage } from "node:http";
@@ -10,9 +11,9 @@ import { phonePage } from "./loginPage";
 import { createApi } from "./plugin";
 import { defaultPrintPolicy } from "./printer";
 import type { PrintPolicy } from "./printPolicy";
-import { type SalonStatus, Salons } from "./salons";
+import { planOf, type SalonStatus, Salons } from "./salons";
 import {
-  type Contact, contactFromEnv, landingPage, ownerLoginPage, ownerPage, salonLoginPage, signupDonePage, signupPage,
+  type Contact, contactFromEnv, esc, landingPage, ownerLoginPage, ownerPage, salonAdminPage, salonLoginPage, signupDonePage, signupPage,
 } from "./sitePages";
 
 /**
@@ -41,6 +42,11 @@ const ADMIN_NOTICES: Record<string, string> = {
   suspend: "Salon suspended. Its devices are signed out on their next request.",
   reject: "Sign-up turned down.",
 };
+const SALON_NOTICES: Record<string, string> = {
+  limit: "Customer limit saved.",
+  "giftcards-on": "Gift cards turned on. The salon sees them the next time a screen loads.",
+  "giftcards-off": "Gift cards turned off.",
+};
 const ACTION_STATUS: Record<string, SalonStatus> = { approve: "active", suspend: "suspended", reject: "rejected" };
 
 /** A form post from another site has an Origin that isn't ours. */
@@ -63,7 +69,7 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
     let api = apis.get(id);
     if (!api) {
       const { store, auth } = salons.open(id);
-      api = createApi(store, auth, printPolicy);
+      api = createApi(store, auth, printPolicy, () => ({ ...planOf(salons.get(id) ?? {}), contact }));
       apis.set(id, api);
     }
     return api;
@@ -116,9 +122,70 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
           if (route === "GET /admin") return html(res, 200, ownerLoginPage({ lang }));
           return redirect(res, "/admin");
         }
+        const customerCount = (id: string) => {
+          try {
+            return salons.open(id).store.snapshot().state.customers.length;
+          } catch {
+            return undefined;
+          }
+        };
+        const salonPage = (id: string, status: number, extra: { notice?: string; error?: string } = {}) => {
+          const salon = salons.get(id);
+          if (!salon) return redirect(res, "/admin");
+          const { auth } = salons.open(salon.id);
+          return html(res, status, salonAdminPage({
+            salon, owner: me.username, customers: customerCount(salon.id) ?? 0, accounts: auth.listUsers(), lang, ...extra,
+          }));
+        };
         if (route === "GET /admin") {
           const notice = ADMIN_NOTICES[url.searchParams.get("done") ?? ""];
-          return html(res, 200, ownerPage({ salons: salons.list(), owner: me.username, notice, signupOpen, lang }));
+          const list = salons.list();
+          const counts = Object.fromEntries(list.map((s) => [s.id, customerCount(s.id) ?? 0]));
+          return html(res, 200, ownerPage({ salons: list, owner: me.username, notice, signupOpen, counts, lang }));
+        }
+        if (route === "GET /admin/salon") {
+          const done = SALON_NOTICES[url.searchParams.get("done") ?? ""];
+          return salonPage(url.searchParams.get("id") ?? "", 200, { notice: done && esc(translate(lang, done)) });
+        }
+        if (route === "POST /admin/salon/plan" || route === "POST /admin/salon/giftcards") {
+          const form = new URLSearchParams(await readBody(req, 10_000));
+          const id = form.get("id") ?? "";
+          let done: string;
+          if (route === "POST /admin/salon/plan") {
+            const changed = salons.setPlan(id, { customerLimit: Number(form.get("customerLimit")) });
+            console.log(`[pos-unijv] Salon "${changed.id}" customer limit is now ${changed.customerLimit} (by ${me.username}).`);
+            done = "limit";
+          } else {
+            const on = form.get("on") === "1";
+            const changed = salons.setPlan(id, { giftCards: on });
+            console.log(`[pos-unijv] Salon "${changed.id}" gift cards ${on ? "on" : "off"} (by ${me.username}).`);
+            done = on ? "giftcards-on" : "giftcards-off";
+          }
+          return redirect(res, `/admin/salon?id=${encodeURIComponent(id)}&done=${done}`);
+        }
+        if (route === "POST /admin/salon/password") {
+          const form = new URLSearchParams(await readBody(req, 10_000));
+          const id = form.get("id") ?? "";
+          const salon = salons.get(id);
+          if (!salon) return redirect(res, "/admin");
+          const username = form.get("username") ?? "";
+          const typed = (form.get("password") ?? "").trim();
+          const password = typed || crypto.randomBytes(8).toString("base64url");
+          const { auth } = salons.open(salon.id);
+          try {
+            auth.setPassword(username, password);
+          } catch (e) {
+            if (!(e instanceof AuthError)) throw e;
+            return salonPage(salon.id, e.status, { error: e.message });
+          }
+          auth.endSessionsOf(username);
+          console.log(`[pos-unijv] Password reset for "${username}" at salon "${salon.id}" (by ${me.username}).`);
+          // Shown once on this page, never put in a link.
+          return salonPage(salon.id, 200, {
+            notice: translate(lang, "New password for {user}: {password}. Give it to them; they can change it in Settings > Accounts.", {
+              user: `<b>${esc(username)}</b>`, password: `<span class="new-pass">${esc(password)}</span>`,
+            }),
+          });
         }
         if (route === "POST /admin/salons") {
           const form = new URLSearchParams(await readBody(req, 10_000));

@@ -1,4 +1,5 @@
-import type { SalonRecord } from "./salons";
+import { planOf, type SalonRecord } from "./salons";
+import { CUSTOMER_LIMITS, FREE_CUSTOMER_LIMIT } from "../src/domain/plan";
 import { LANG_NAMES, translate, type Lang, type Vars } from "../src/i18n/i18n";
 
 /**
@@ -586,6 +587,26 @@ const ADMIN_CSS = `
   .acts form { margin: 0; }
   .acts .btn { min-height: 34px; padding: 0 12px; font-size: 0.85rem; }
   .empty { padding: 28px; text-align: center; color: var(--muted); }
+  .st.full { background: #fee2e2; color: var(--bad); }
+  a.manage { display: inline-block; margin-top: 4px; color: var(--accent); font-weight: 600; text-decoration: none; font-size: 0.85rem; }
+  a.manage:hover { text-decoration: underline; }
+  .back { display: inline-block; margin-bottom: 12px; color: var(--ink-2); text-decoration: none; font-size: 0.92rem; }
+  .back:hover { text-decoration: underline; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { margin: 0 0 4px; }
+  .card p.sub { margin-bottom: 14px; }
+  .inline { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 0; }
+  .inline label { flex: 1 1 200px; }
+  select { display: block; width: 100%; margin-top: 6px; font: inherit; padding: 0.6rem 0.75rem; min-height: 44px;
+    border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: #fff; }
+  .meter { height: 8px; border-radius: 999px; background: var(--soft); overflow: hidden; margin: 6px 0 14px; }
+  .meter span { display: block; height: 100%; background: var(--ink); }
+  .meter.full span { background: var(--bad); }
+  .accounts { list-style: none; padding: 0; margin: 0; }
+  .accounts li { border-top: 1px solid var(--line); padding: 14px 0; }
+  .accounts li:first-child { border-top: 0; padding-top: 4px; }
+  .accounts b { display: block; margin-bottom: 6px; }
+  .new-pass { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.05rem; background: #fff; padding: 2px 8px; border-radius: 6px; }
 `;
 
 const STATUS_LABEL: Record<SalonRecord["status"], string> = { pending: "Waiting", active: "On", suspended: "Suspended", rejected: "Turned down" };
@@ -597,7 +618,33 @@ const ACTIONS: Record<SalonRecord["status"], [string, string, boolean][]> = {
   rejected: [["approve", "Approve", true]],
 };
 
-export function ownerPage({ salons, owner, notice, signupOpen, lang = "en" }: { salons: SalonRecord[]; owner: string; notice?: string; signupOpen: boolean; lang?: Lang }): string {
+/** How many customers each salon has, for the plan column. */
+export type CustomerCounts = Record<string, number>;
+
+const num = (n: number, lang: Lang) => n.toLocaleString(lang === "vi" ? "vi-VN" : "en-US");
+
+function adminHeader(lang: Lang, owner: string, here: string, t: ReturnType<typeof tr>): string {
+  return `
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/admin"><span class="logo">U</span>POS UniJV</a><span style="color:var(--muted)">· ${t("Site owner")}</span>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">${langLink(lang, here)}<form method="post" action="/admin/logout"><button class="btn" type="submit">${t("Sign out {name}", { name: esc(owner) })}</button></form></div>
+  </div>
+</header>`;
+}
+
+/** "42 / 100 customers · Gift cards off", with a link to change it. */
+function planCell(s: SalonRecord, count: number | undefined, lang: Lang, t: ReturnType<typeof tr>): string {
+  const plan = planOf(s);
+  const full = count !== undefined && plan.customerLimit !== null && count >= plan.customerLimit;
+  return `${t("{n} / {limit} customers", { n: count === undefined ? "?" : num(count, lang), limit: num(plan.customerLimit ?? 0, lang) })}${full ? ` <span class="st full">${t("Full")}</span>` : ""}
+          <small>${plan.giftCards ? t("Gift cards on") : t("Gift cards off")}</small>
+          <a class="manage" href="/admin/salon?id=${encodeURIComponent(s.id)}">${t("Manage")}</a>`;
+}
+
+export function ownerPage({ salons, owner, notice, signupOpen, counts = {}, lang = "en" }: {
+  salons: SalonRecord[]; owner: string; notice?: string; signupOpen: boolean; counts?: CustomerCounts; lang?: Lang;
+}): string {
   const t = tr(lang);
   const fmtDate = (iso: string) => new Date(iso).toLocaleString(lang === "vi" ? "vi-VN" : "en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
   const row = (s: SalonRecord) => `
@@ -607,6 +654,7 @@ export function ownerPage({ salons, owner, notice, signupOpen, lang = "en" }: { 
         <td>${esc(s.username || "—")}</td>
         <td>${esc(fmtDate(s.createdAt))}</td>
         <td><span class="st ${s.status}">${t(STATUS_LABEL[s.status])}</span></td>
+        <td>${planCell(s, counts[s.id], lang, t)}</td>
         <td><div class="acts">${ACTIONS[s.status].map(([action, label, primary]) => `
           <form method="post" action="/admin/salons"><input type="hidden" name="id" value="${esc(s.id)}" /><input type="hidden" name="action" value="${action}" /><button class="btn${primary ? " primary" : ""}" type="submit">${t(label)}</button></form>`).join("")}
         </div></td>
@@ -614,20 +662,14 @@ export function ownerPage({ salons, owner, notice, signupOpen, lang = "en" }: { 
   const table = (list: SalonRecord[], empty: string) => `
   <div class="table">${list.length ? `
     <table>
-      <thead><tr><th>${t("Salon")}</th><th>${t("Owner")}</th><th>${t("Username")}</th><th>${t("Signed up")}</th><th>${t("Status")}</th><th>${t("Actions")}</th></tr></thead>
+      <thead><tr><th>${t("Salon")}</th><th>${t("Owner")}</th><th>${t("Username")}</th><th>${t("Signed up")}</th><th>${t("Status")}</th><th>${t("Plan")}</th><th>${t("Actions")}</th></tr></thead>
       <tbody>${list.map(row).join("")}
       </tbody>
     </table>` : `<p class="empty">${t(empty)}</p>`}
   </div>`;
   const pending = salons.filter((s) => s.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const others = salons.filter((s) => s.status !== "pending").sort((a, b) => a.name.localeCompare(b.name));
-  const body = `
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a><span style="color:var(--muted)">· ${t("Site owner")}</span>
-    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">${langLink(lang, "/admin")}<form method="post" action="/admin/logout"><button class="btn" type="submit">${t("Sign out {name}", { name: esc(owner) })}</button></form></div>
-  </div>
-</header>
+  const body = `${adminHeader(lang, owner, "/admin", t)}
 <main>
   <div class="wrap">
     <h1>${t("Salons")}</h1>
@@ -640,4 +682,65 @@ export function ownerPage({ salons, owner, notice, signupOpen, lang = "en" }: { 
   </div>
 </main>`;
   return page(`${t("Salons")} · POS UniJV`, body, ADMIN_CSS, { lang });
+}
+
+/** One salon on /admin: its plan (customer limit, gift cards) and its accounts' passwords. */
+export function salonAdminPage({ salon, owner, customers, accounts, notice, error, lang = "en" }: {
+  salon: SalonRecord; owner: string; customers: number; accounts: { username: string }[];
+  /** Already translated, may hold HTML (a new password). */
+  notice?: string; error?: string; lang?: Lang;
+}): string {
+  const t = tr(lang);
+  const plan = planOf(salon);
+  const limit = plan.customerLimit ?? FREE_CUSTOMER_LIMIT;
+  const pct = Math.min(100, Math.round((customers / limit) * 100));
+  const id = esc(salon.id);
+  const hidden = `<input type="hidden" name="id" value="${id}" />`;
+  const limitOption = (n: number) =>
+    `<option value="${n}"${n === limit ? " selected" : ""}>${n === FREE_CUSTOMER_LIMIT ? t("{n} customers (free)", { n: num(n, lang) }) : t("{n} customers (paid)", { n: num(n, lang) })}</option>`;
+  const body = `${adminHeader(lang, owner, `/admin/salon?id=${encodeURIComponent(salon.id)}`, t)}
+<main>
+  <div class="wrap" style="max-width:760px">
+    <a class="back" href="/admin">← ${t("All salons")}</a>
+    <h1>${esc(salon.name)}</h1>
+    <p class="sub">ID: ${id} · <span class="st ${salon.status}">${t(STATUS_LABEL[salon.status])}</span></p>
+    ${notice ? `<p class="notice" role="status">${notice}</p>` : ""}
+    ${error ? `<p class="error" role="alert">${esc(t(error))}</p>` : ""}
+
+    <section class="card">
+      <h2>${t("Customer limit")}</h2>
+      <p class="sub">${t("Free salons can keep {n} customers. When a salon pays, raise its limit.", { n: num(FREE_CUSTOMER_LIMIT, lang) })}</p>
+      <b>${t("{n} / {limit} customers", { n: num(customers, lang), limit: num(limit, lang) })}</b>
+      <div class="meter${customers >= limit ? " full" : ""}"><span style="width:${pct}%"></span></div>
+      <form class="inline" method="post" action="/admin/salon/plan">${hidden}
+        <label>${t("Limit")}<select name="customerLimit">${CUSTOMER_LIMITS.map(limitOption).join("")}</select></label>
+        <button class="btn primary" type="submit">${t("Save limit")}</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>${t("Gift cards")}</h2>
+      <p class="sub">${plan.giftCards ? t("On. The salon can sell gift cards and take them at checkout.") : t("Off. The salon doesn't see gift cards until you turn them on.")}</p>
+      <form class="inline" method="post" action="/admin/salon/giftcards">${hidden}
+        <input type="hidden" name="on" value="${plan.giftCards ? "0" : "1"}" />
+        <button class="btn${plan.giftCards ? "" : " primary"}" type="submit">${plan.giftCards ? t("Turn gift cards off") : t("Turn gift cards on")}</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>${t("Reset a password")}</h2>
+      <p class="sub">${t("For a salon user who forgot their password. They are signed out on every device and sign in with the new one.")}</p>
+      ${accounts.length ? `<ul class="accounts">${accounts.map((a) => `
+        <li><b>${esc(a.username)}</b>
+          <form class="inline" method="post" action="/admin/salon/password">${hidden}<input type="hidden" name="username" value="${esc(a.username)}" />
+            <label>${t("New password")}<input name="password" type="text" autocomplete="off" spellcheck="false" minlength="8" placeholder="${esc(t("Leave empty to make one"))}" />
+              <span class="hint">${t("At least 8 characters.")}</span></label>
+            <button class="btn" type="submit">${t("Reset password")}</button>
+          </form>
+        </li>`).join("")}
+      </ul>` : `<p class="empty">${t("This salon has no accounts.")}</p>`}
+    </section>
+  </div>
+</main>`;
+  return page(`${salon.name} · ${t("Site owner")} · POS UniJV`, body, ADMIN_CSS, { lang });
 }

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Auth, AuthError, MIN_PASSWORD, PIN, USERNAME } from "./auth";
 import { SharedState } from "./sharedState";
+import { CUSTOMER_LIMITS, FREE_CUSTOMER_LIMIT, type Plan } from "../src/domain/plan";
 
 /**
  * Every salon that signed up, kept in POS_DATA_DIR/salons.json.
@@ -27,7 +28,16 @@ export type SalonRecord = {
   decidedAt?: string;
   /** Folder of this salon's data, relative to the data folder. "." for a salon from before sign-ups. */
   dir: string;
+  /** Gift cards stay off until the site owner turns them on at /admin. */
+  giftCards?: boolean;
+  /** Most customers the salon can keep. Unset: the free plan's 100. */
+  customerLimit?: number;
 };
+
+/** The salon's plan, from its record. */
+export function planOf(record: Pick<SalonRecord, "giftCards" | "customerLimit">): Omit<Plan, "contact"> {
+  return { giftCards: record.giftCards === true, customerLimit: record.customerLimit ?? FREE_CUSTOMER_LIMIT };
+}
 
 export type SignUp = {
   salonName: string;
@@ -180,6 +190,19 @@ export class Salons {
     if (!record) throw new AuthError("No such salon.", 404);
     record.status = status;
     record.decidedAt = new Date().toISOString();
+    this.save();
+    return record;
+  }
+
+  /** The site owner turns gift cards on or off, or changes the customer limit. */
+  setPlan(id: string, change: { giftCards?: boolean; customerLimit?: number }): SalonRecord {
+    const record = this.get(id);
+    if (!record) throw new AuthError("No such salon.", 404);
+    if (change.customerLimit !== undefined) {
+      if (!(CUSTOMER_LIMITS as readonly number[]).includes(change.customerLimit)) throw new AuthError("Pick one of the customer limits.");
+      record.customerLimit = change.customerLimit;
+    }
+    if (change.giftCards !== undefined) record.giftCards = change.giftCards;
     this.save();
     return record;
   }

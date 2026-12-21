@@ -6,6 +6,7 @@ import { Register } from "./screens/Register";
 import { Reports } from "./screens/Reports";
 import { Settings } from "./screens/Settings";
 import { getMe, signOut } from "./state/account";
+import { usePlan } from "./state/plan";
 import { useStore } from "./state/store";
 import { LangSwitch, PinGate, SyncBadge } from "./ui/common";
 import { locale, t } from "./i18n/lang";
@@ -30,6 +31,9 @@ export default function App() {
   const { state } = useStore();
   const [screen, setScreen] = useState<ScreenId>(screenFromHash);
   const kiosk = new URLSearchParams(window.location.search).has("kiosk");
+  const plan = usePlan();
+  // Gift cards stay hidden until the site owner turns them on for this salon.
+  const giftCardsOn = plan?.giftCards === true;
 
   useEffect(() => {
     const onHash = () => setScreen(screenFromHash());
@@ -51,7 +55,7 @@ export default function App() {
             <small>{state.settings.salonName}</small>
           </div>
         </div>
-        {(Object.keys(SCREENS) as ScreenId[]).map((id) => (
+        {(Object.keys(SCREENS) as ScreenId[]).filter((id) => id !== "giftcards" || giftCardsOn).map((id) => (
           <a key={id} href={`#/${id}`} className={`nav-item ${screen === id ? "active" : ""}`}>
             <span className="nav-icon">{SCREENS[id].icon}</span>
             <span className="nav-label">{t(SCREENS[id].label)}</span>
@@ -71,7 +75,7 @@ export default function App() {
         {screen === "register" && <Register />}
         {screen === "checkin" && <CheckIn />}
         {screen === "customers" && <Customers />}
-        {screen === "giftcards" && <GiftCards />}
+        {screen === "giftcards" && (giftCardsOn ? <GiftCards /> : plan && <div className="page"><h1>{t("Gift cards")}</h1><p className="muted">{t("Gift cards are not part of your plan yet. Contact us to turn them on.")}</p></div>)}
         {screen === "reports" && <PinGate><Reports /></PinGate>}
         {screen === "settings" && <PinGate><Settings /></PinGate>}
       </main>
