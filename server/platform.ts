@@ -3,7 +3,7 @@ import path from "node:path";
 import type { IncomingMessage } from "node:http";
 import type { Connect } from "vite";
 import { isPhone } from "../src/domain/device";
-import { Auth, AuthError, Limiter, SESSION_DAYS } from "./auth";
+import { Auth, AuthError, Limiter, MIN_PASSWORD, SESSION_DAYS } from "./auth";
 import { addCookie, clientIp, COOKIE, html, readBody, readCookie, redirect, safeNext, send } from "./http";
 import { phonePage } from "./loginPage";
 import { createApi } from "./plugin";
@@ -214,18 +214,48 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
 }
 
 /**
- * The site owner's account, in POS_DATA_DIR/platform/. Set POS_OWNER_USER / POS_OWNER_PASSWORD,
- * or a random password is made and saved in platform/owner-login.txt the first time.
+ * The site owner's account, in POS_DATA_DIR/platform/.
+ * When POS_OWNER_USER / POS_OWNER_PASSWORD are set, they win on every start: that account gets
+ * that password, and any other owner account (like the first "owner" made with a random password)
+ * is removed. When they aren't set, a random password is made once and saved in
+ * platform/owner-login.txt.
  */
 export function ownerAuth(root: string, env: NodeJS.ProcessEnv = process.env): Auth {
   const dir = path.join(root, "platform");
+  const note = path.join(dir, OWNER_LOGIN_FILE);
   const owner = new Auth(dir);
-  const first = owner.ensureFirstUser({ POS_ADMIN_USER: env.POS_OWNER_USER || "owner", POS_ADMIN_PASSWORD: env.POS_OWNER_PASSWORD });
+  const wantUser = (env.POS_OWNER_USER || "owner").trim().toLowerCase();
+  const wantPassword = env.POS_OWNER_PASSWORD;
+
+  if (wantPassword && owner.hasUsers()) {
+    const users = owner.listUsers();
+    const has = users.some((u) => u.username === wantUser);
+    if (has && users.length === 1) {
+      try {
+        owner.verifyPassword(wantUser, wantPassword, "startup");
+        return owner; // already set: keep everyone signed in
+      } catch {
+        // the password in pos.env changed: set it below
+      }
+    }
+    if (wantPassword.length < MIN_PASSWORD) {
+      console.error(`[pos-unijv] POS_OWNER_PASSWORD in pos.env is too short (at least ${MIN_PASSWORD} characters). Keeping the old /admin sign-in.`);
+      return owner;
+    }
+    if (has) owner.setPassword(wantUser, wantPassword);
+    else owner.addUser(wantUser, wantPassword);
+    for (const u of owner.listUsers()) if (u.username !== wantUser) owner.removeUser(u.username);
+    owner.endSessionsOf(wantUser); // sign out everywhere, so only the new password works
+    fs.rmSync(note, { force: true });
+    console.log(`[pos-unijv] Site owner sign-in for /admin set from pos.env: username "${wantUser}".`);
+    return owner;
+  }
+
+  const first = owner.ensureFirstUser({ POS_ADMIN_USER: wantUser, POS_ADMIN_PASSWORD: wantPassword });
   if (first?.generated) {
-    const note = path.join(dir, OWNER_LOGIN_FILE);
     fs.writeFileSync(note, `Site owner sign-in at /admin\nUsername: ${first.username}\nPassword: ${first.password}\n`, { mode: 0o600 });
     console.log(`[pos-unijv] Created the site owner account for /admin. Username: ${first.username}  Password: ${first.password}`);
-    console.log(`[pos-unijv] (also saved in ${note}).`);
+    console.log(`[pos-unijv] (also saved in ${note}). To choose your own, set POS_OWNER_USER and POS_OWNER_PASSWORD in pos.env and restart.`);
   } else if (first) {
     console.log(`[pos-unijv] Created the site owner account "${first.username}" from POS_OWNER_USER / POS_OWNER_PASSWORD.`);
   }
