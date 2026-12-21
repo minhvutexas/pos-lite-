@@ -279,7 +279,7 @@ export function landingPage({ signupOpen, contact }: { signupOpen: boolean; cont
     <p class="sub">Most salons are ready the same day.</p>
     <div class="steps">
       <div class="card"><div class="n">1</div><h3>Sign up</h3><p>Enter your salon's name, your contact details, a username and a password. You get your salon ID right away.</p></div>
-      <div class="card"><div class="n">2</div><h3>We turn it on</h3><p>We check every new salon and switch it on, usually within one business day.</p></div>
+      <div class="card"><div class="n">2</div><h3>Send us a screenshot</h3><p>Email or text us a screenshot of your sign-up page. We switch your salon on, usually within one business day.</p></div>
       <div class="card"><div class="n">3</div><h3>Set up and go</h3><p>Sign in with your salon ID, add your services and technicians in Settings, and start your first ticket.</p></div>
     </div>
   </div>
@@ -290,7 +290,7 @@ export function landingPage({ signupOpen, contact }: { signupOpen: boolean; cont
     <h2>Questions</h2>
     <details><summary>Do I need to install anything?</summary><p>No. Open the address in Chrome, Edge or Safari on the front-desk computer or a tablet and sign in. You can add it to the home screen of a tablet.</p></details>
     <details><summary>Can I use it on my phone?</summary><p>No. The register needs a bigger screen, so it works on a computer or a tablet (iPad, Android tablet, Windows tablet).</p></details>
-    <details><summary>Why do I have to wait after signing up?</summary><p>We look at every new salon before switching it on, to keep the service safe for everyone. We will contact you at the email you give us.</p></details>
+    <details><summary>Why do I have to wait after signing up?</summary><p>We look at every new salon before switching it on, to keep the service safe for everyone. Send us the screenshot from your sign-up page by email or text, and we will turn your salon on.</p></details>
     <details><summary>Can several devices use it at once?</summary><p>Yes. The front desk, a second register and the check-in tablet all see the same tickets as they change.</p></details>
     <details><summary>Does it work with my receipt printer?</summary><p>Yes. Receipts print from the browser's print dialog to any printer the computer can use, and can print on their own after each sale.</p></details>
     <details><summary>Who can see my salon's data?</summary><p>Only accounts you create for your salon. Every salon has its own separate data and sign-in, and reports and settings need your manager PIN.</p></details>
@@ -337,6 +337,10 @@ const FORM_CSS = `
   .panel p { color: var(--ink-2); }
   .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 18px 0; padding: 14px 16px; background: var(--soft); border-radius: 10px; }
   .panel dt { color: var(--muted); }
+  .panel .next { background: #fffbeb; border: 1px solid #fde68a; border-radius: 12px; padding: 14px 16px; margin: 14px 0 4px; }
+  .panel .next b { display: block; color: #78350f; margin-bottom: 4px; }
+  .panel .next p { margin: 0; color: #78350f; }
+  .panel .next a { color: #78350f; font-weight: 700; white-space: nowrap; }
   .panel .id-label { margin: 18px 0 2px; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
   .panel .id-big { margin: 0; font-size: 2.6rem; font-weight: 700; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; color: var(--ink); }
   .panel dd { margin: 0; font-weight: 600; }
@@ -384,21 +388,33 @@ export function signupPage({ values = {}, error }: { values?: SignUpValues; erro
   return page("Sign up · POS UniJV", body, FORM_CSS);
 }
 
-export function signupDonePage(record: Pick<SalonRecord, "name" | "id" | "username" | "email">): string {
+export function signupDonePage(record: Pick<SalonRecord, "name" | "id" | "username" | "email">, contact: Contact): string {
+  const subject = encodeURIComponent(`POS UniJV sign-up: ${record.name} (${record.id})`);
+  const smsBody = encodeURIComponent(`POS UniJV sign-up: ${record.name}, salon ID ${record.id}`);
   const body = `
 <div class="box">
   <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
   <div class="panel">
-    <h1>Thanks! Your salon is waiting for approval</h1>
-    <p>We check every new salon before switching it on, usually within one business day. We will write to <b>${esc(record.email)}</b> when it is ready.</p>
+    <h1>Thanks! One more step</h1>
+    <div class="next">
+      <b>📸 Take a screenshot of this page and send it to us</b>
+      <p>Email it to <a href="mailto:${esc(contact.email)}?subject=${subject}">${esc(contact.email)}</a> or text it to <a href="sms:${esc(smsNumber(contact.phone))}?&amp;body=${smsBody}">${esc(contact.phone)}</a>. We turn your salon on after we get it, usually within one business day.</p>
+    </div>
     <p class="id-label">Your salon ID</p>
     <p class="id-big">${esc(record.id)}</p>
-    <dl><dt>Salon</dt><dd>${esc(record.name)}</dd><dt>Salon ID</dt><dd>${esc(record.id)}</dd><dt>Username</dt><dd>${esc(record.username)}</dd></dl>
-    <p>Write these down. Everyone at your salon types the salon ID to sign in. Once your salon is on, sign in on a computer or tablet with your salon ID, username and password.</p>
+    <dl><dt>Salon</dt><dd>${esc(record.name)}</dd><dt>Salon ID</dt><dd>${esc(record.id)}</dd><dt>Username</dt><dd>${esc(record.username)}</dd><dt>Email</dt><dd>${esc(record.email)}</dd></dl>
+    <p>Keep this screenshot. Everyone at your salon types the salon ID to sign in. Once your salon is on, sign in on a computer or tablet with your salon ID, username and password.</p>
     <a class="btn" href="/">Back to home</a>
   </div>
 </div>`;
   return page("Thanks · POS UniJV", body, FORM_CSS);
+}
+
+/** A US number like (346) 672-9523 as +13466729523, for sms: links. */
+function smsNumber(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (phone.trim().startsWith("+")) return `+${digits}`;
+  return digits.length === 10 ? `+1${digits}` : digits.length === 11 && digits.startsWith("1") ? `+${digits}` : digits;
 }
 
 /** Sign-in with a salon ID, username and password. */

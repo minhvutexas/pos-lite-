@@ -93,8 +93,12 @@ describe("salon sign-up and approval", () => {
     const res = await form("/signup", SALON);
     expect(res.status).toBe(200);
     const done = await res.text();
-    expect(done).toContain("waiting for approval");
+    expect(done).toContain("One more step");
     expect(done).toContain('<p class="id-big">00001</p>');
+    // Asks for a screenshot by email or text, to the contact on the intro page.
+    expect(done).toContain("Take a screenshot of this page");
+    expect(done).toContain('href="mailto:hello@example.com?subject=');
+    expect(done).toContain('href="sms:+15550000000?&amp;body=');
     expect(salons.get("00001")).toMatchObject({ status: "pending", email: "lan@example.com", username: "lan" });
     // Nobody's password is kept in the salon list.
     expect(fs.readFileSync(salons.file, "utf8")).not.toContain("nails-pass-1");

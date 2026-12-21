@@ -139,13 +139,13 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
         const values = Object.fromEntries(SIGNUP_FIELDS.map((k) => [k, form.get(k) ?? ""]));
         const ip = clientIp(req);
         // A hidden field only robots fill in: pretend it worked, keep nothing.
-        if (form.get("website")) return html(res, 200, signupDonePage({ name: values.salonName, id: "00000", username: values.username, email: values.email }));
+        if (form.get("website")) return html(res, 200, signupDonePage({ name: values.salonName, id: "00000", username: values.username, email: values.email }, contact));
         try {
           if (signupByIp.blocked(ip)) throw new AuthError("Too many sign-ups from this address. Try again in an hour.", 429);
           const created = salons.signUp({ ...values, password: form.get("password") ?? "", pin: form.get("pin") ?? "" } as never);
           signupByIp.fail(ip);
           console.log(`[pos-unijv] New salon sign-up "${created.id}" (${created.name}, ${created.email}). Approve it at /admin.`);
-          return html(res, 200, signupDonePage(created));
+          return html(res, 200, signupDonePage(created, contact));
         } catch (e) {
           if (!(e instanceof AuthError)) throw e;
           return html(res, e.status, signupPage({ values, error: e.message }));
@@ -186,7 +186,7 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
         if (target.status !== "active") {
           auth.logout(t);
           return again(403, undefined, target.status === "pending"
-            ? "Your salon is waiting for approval. We will email you when it is turned on."
+            ? `Your salon is waiting for approval. If you haven't yet, send a screenshot of your sign-up page to ${contact.email} or text it to ${contact.phone}.`
             : `This salon is switched off. Contact us at ${contact.email} or ${contact.phone}.`);
         }
         addCookie(req, res, SALON_COOKIE, target.id, 400 * 86_400);
