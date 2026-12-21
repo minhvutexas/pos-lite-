@@ -7,6 +7,8 @@ import { addAccount, changeMyPassword, getMe, listAccounts, removeAccount, reset
 import { checkPrinter, listServerPrinters, printOnServer, serverPrintingAvailable } from "../state/printing";
 import { newId, useStore } from "../state/store";
 import { download, Modal, PinPrompt, PrintPreview } from "../ui/common";
+import { LANG_NAMES, type Lang } from "../i18n/i18n";
+import { locale, t } from "../i18n/lang";
 
 const TABS = { salon: "Salon & checkout", printer: "Receipt printer", services: "Services", staff: "Technicians", accounts: "Accounts", data: "Backup & data" };
 
@@ -17,13 +19,13 @@ export function Settings() {
     return want in TABS ? (want as keyof typeof TABS) : "salon";
   });
   // Accounts live on the POS server; without one (plain file hosting) there is no sign-in.
-  const tabs = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((t) => t !== "accounts" || status !== "local");
+  const tabs = (Object.keys(TABS) as (keyof typeof TABS)[]).filter((tb) => tb !== "accounts" || status !== "local");
   return (
     <div className="page">
-      <div className="page-head"><h1>Settings</h1></div>
+      <div className="page-head"><h1>{t("Settings")}</h1></div>
       <div className="tabs">
-        {tabs.map((t) => (
-          <button key={t} className={`tab ${tab === t ? "active" : ""}`} onClick={() => setTab(t)}>{TABS[t]}</button>
+        {tabs.map((tb) => (
+          <button key={tb} className={`tab ${tab === tb ? "active" : ""}`} onClick={() => setTab(tb)}>{t(TABS[tb])}</button>
         ))}
       </div>
       {tab === "salon" && <SalonSettings />}
@@ -50,26 +52,32 @@ function SalonSettings() {
   return (
     <section className="panel">
       <div className="form-grid">
-        <label className="field">Salon name<input value={s.salonName} onChange={(e) => set("salonName", e.target.value)} /></label>
-        <label className="field">Phone<input value={s.phone} onChange={(e) => set("phone", e.target.value)} /></label>
-        <label className="field span2">Address<input value={s.address} onChange={(e) => set("address", e.target.value)} /></label>
-        <label className="field">Sales tax on services (%)<input type="number" step="0.01" value={s.taxRatePct} onChange={(e) => set("taxRatePct", num(e.target.value))} /></label>
-        <label className="field">Half turn when tech's ticket is under ($)<input inputMode="decimal" value={halfTurn} onChange={(e) => { setHalfTurn(e.target.value); setSaved(false); }} /></label>
-        <label className="field">Reward points per $1 spent<input type="number" step="0.1" value={s.pointsPerDollar} onChange={(e) => set("pointsPerDollar", num(e.target.value))} /></label>
-        <label className="field">Value of 1 point (cents)<input type="number" value={s.pointValueCents} onChange={(e) => set("pointValueCents", Math.floor(num(e.target.value)))} /></label>
-        {pinHere && <label className="field">Manager PIN (4–8 digits)<input inputMode="numeric" value={s.managerPin} onChange={(e) => set("managerPin", e.target.value.replace(/\D/g, ""))} /></label>}
-        <label className="field span2">Receipt footer<input value={s.receiptFooter} onChange={(e) => set("receiptFooter", e.target.value)} /></label>
+        <label className="field">{t("Salon name")}<input value={s.salonName} onChange={(e) => set("salonName", e.target.value)} /></label>
+        <label className="field">{t("Phone")}<input value={s.phone} onChange={(e) => set("phone", e.target.value)} /></label>
+        <label className="field span2">{t("Address")}<input value={s.address} onChange={(e) => set("address", e.target.value)} /></label>
+        <label className="field">{t("Sales tax on services (%)")}<input type="number" step="0.01" value={s.taxRatePct} onChange={(e) => set("taxRatePct", num(e.target.value))} /></label>
+        <label className="field">{t("Half turn when tech's ticket is under ($)")}<input inputMode="decimal" value={halfTurn} onChange={(e) => { setHalfTurn(e.target.value); setSaved(false); }} /></label>
+        <label className="field">{t("Reward points per $1 spent")}<input type="number" step="0.1" value={s.pointsPerDollar} onChange={(e) => set("pointsPerDollar", num(e.target.value))} /></label>
+        <label className="field">{t("Value of 1 point (cents)")}<input type="number" value={s.pointValueCents} onChange={(e) => set("pointValueCents", Math.floor(num(e.target.value)))} /></label>
+        {pinHere && <label className="field">{t("Manager PIN (4–8 digits)")}<input inputMode="numeric" value={s.managerPin} onChange={(e) => set("managerPin", e.target.value.replace(/\D/g, ""))} /></label>}
+        <label className="field span2">{t("Receipt footer")}<input value={s.receiptFooter} onChange={(e) => set("receiptFooter", e.target.value)} /></label>
+        <label className="field">{t("Receipt language")}
+          <select value={s.receiptLang} onChange={(e) => set("receiptLang", e.target.value as Lang)}>
+            {(Object.keys(LANG_NAMES) as Lang[]).map((l) => <option key={l} value={l}>{LANG_NAMES[l]}</option>)}
+          </select>
+          <span className="muted small">{t("Receipts are for customers, so they can use a different language from this screen.")}</span>
+        </label>
       </div>
-      <p className="muted small">With these settings, 100 points = {fmt(100 * s.pointValueCents)} off.</p>
+      <p className="muted small">{t("With these settings, 100 points = {amount} off.", { amount: fmt(100 * s.pointValueCents) })}</p>
       <div className="row end">
-        {saved && <span className="ok">Saved.</span>}
+        {saved && <span className="ok">{t("Saved.")}</span>}
         <button className="btn primary" disabled={!pinOk} onClick={() => {
           // The printer has its own tab and Save button; don't overwrite it from here.
           const settings: Partial<SettingsT> = { ...s, printer: state.settings.printer, halfTurnBelowCents: parseMoney(halfTurn) ?? s.halfTurnBelowCents };
           if (!pinHere) delete settings.managerPin;
           dispatch({ type: "updateSettings", settings });
           setSaved(true);
-        }}>Save settings</button>
+        }}>{t("Save settings")}</button>
       </div>
     </section>
   );
@@ -109,7 +117,7 @@ function PrinterSettingsPanel() {
     try {
       setCups(await listServerPrinters());
     } catch (e) {
-      setMsg({ ok: false, text: (e as Error).message });
+      setMsg({ ok: false, text: t((e as Error).message) });
     }
   }, []);
   useEffect(() => {
@@ -120,9 +128,9 @@ function PrinterSettingsPanel() {
     setBusy(true);
     setMsg(null);
     try {
-      setMsg({ ok: true, text: await what() });
+      setMsg({ ok: true, text: t(await what()) });
     } catch (e) {
-      setMsg({ ok: false, text: (e as Error).message });
+      setMsg({ ok: false, text: t((e as Error).message) });
     } finally {
       setBusy(false);
     }
@@ -132,85 +140,85 @@ function PrinterSettingsPanel() {
     if (p.mode === "browser") return setPreview(true);
     void run(async () => {
       await printOnServer(p, testPageDoc({ ...state.settings, printer: p }));
-      return "Test page sent. Check the printer.";
+      return t("Test page sent. Check the printer.");
     });
   };
 
   return (
     <section className="panel">
-      <h2>Receipt printer</h2>
+      <h2>{t("Receipt printer")}</h2>
       <div className="pick-list">
         {(Object.keys(PRINTER_MODES) as PrinterSettings["mode"][]).map((m) => {
           const needsServer = m !== "browser" && !hasServer;
           return (
             <label key={m} className={`pick ${p.mode === m ? "on" : ""} ${needsServer ? "muted" : ""}`}>
               <input type="radio" name="printer-mode" checked={p.mode === m} disabled={needsServer} onChange={() => set({ mode: m })} />{" "}
-              <b>{PRINTER_MODES[m].label}</b>
+              <b>{t(PRINTER_MODES[m].label)}</b>
               {needsServer && (
                 <span className="small">
-                  {status !== "local" ? " (turned off on this server: use the print dialog)" : " (needs the POS server, start.sh)"}
+                  {" "}{status !== "local" ? t("(turned off on this server: use the print dialog)") : t("(needs the POS server, start.sh)")}
                 </span>
               )}
             </label>
           );
         })}
       </div>
-      <p className="muted small">{PRINTER_MODES[p.mode].help}</p>
+      <p className="muted small">{t(PRINTER_MODES[p.mode].help)}</p>
 
       <div className="form-grid">
         {p.mode === "network" && (
           <>
-            <label className="field">Printer IP address
+            <label className="field">{t("Printer IP address")}
               <input value={p.host} placeholder="192.168.1.50" onChange={(e) => set({ host: e.target.value.trim() })} />
             </label>
-            <label className="field">Port
+            <label className="field">{t("Port")}
               <input type="number" value={p.port} onChange={(e) => set({ port: Math.floor(Number(e.target.value) || 0) })} />
             </label>
           </>
         )}
         {p.mode === "cups" && (
-          <label className="field span2">Printer
+          <label className="field span2">{t("Printer")}
             <div className="row">
               <select value={p.cupsName} onChange={(e) => set({ cupsName: e.target.value })}>
-                <option value="">{cups === null ? "Looking for printers…" : "— Pick a printer —"}</option>
-                {p.cupsName && !cups?.printers.some((x) => x.name === p.cupsName) && <option value={p.cupsName}>{p.cupsName} (not found)</option>}
+                <option value="">{cups === null ? t("Looking for printers…") : t("— Pick a printer —")}</option>
+                {p.cupsName && !cups?.printers.some((x) => x.name === p.cupsName) && <option value={p.cupsName}>{p.cupsName} {t("(not found)")}</option>}
                 {cups?.printers.map((x) => <option key={x.name} value={x.name}>{x.name} · {x.status}</option>)}
               </select>
-              <button className="btn sm" onClick={() => void refreshCups()}>Refresh</button>
+              <button className="btn sm" onClick={() => void refreshCups()}>{t("Refresh")}</button>
             </div>
-            {cups && !cups.installed && <span className="error small">CUPS is not installed on the server. Run: sudo apt install cups</span>}
-            {cups?.installed && cups.printers.length === 0 && <span className="muted small">No printers installed in CUPS yet.</span>}
+            {cups && !cups.installed && <span className="error small">{t("CUPS is not installed on the server. Run: sudo apt install cups")}</span>}
+            {cups?.installed && cups.printers.length === 0 && <span className="muted small">{t("No printers installed in CUPS yet.")}</span>}
           </label>
         )}
-        <label className="field">Paper width
+        <label className="field">{t("Paper width")}
           <select value={p.paperWidthMm} onChange={(e) => set({ paperWidthMm: Number(e.target.value) as 58 | 80 })}>
-            <option value={80}>80 mm (most receipt printers)</option>
-            <option value={58}>58 mm (small printers)</option>
+            <option value={80}>{t("80 mm (most receipt printers)")}</option>
+            <option value={58}>{t("58 mm (small printers)")}</option>
           </select>
         </label>
         <label className="field checkbox">
           <input type="checkbox" checked={p.autoPrint} onChange={(e) => set({ autoPrint: e.target.checked })} />
-          Print the receipt automatically after each sale
+          {t("Print the receipt automatically after each sale")}
         </label>
       </div>
 
       {msg && <p className={msg.ok ? "ok" : "error"}>{msg.text}</p>}
       <div className="row end">
         {p.mode !== "browser" && (
-          <button className="btn" disabled={busy} onClick={() => void run(() => checkPrinter(p))}>Test connection</button>
+          <button className="btn" disabled={busy} onClick={() => void run(() => checkPrinter(p))}>{t("Test connection")}</button>
         )}
-        <button className="btn" disabled={busy} onClick={testPage}>🖨 Print test page</button>
+        <button className="btn" disabled={busy} onClick={testPage}>🖨 {t("Print test page")}</button>
         <button className="btn primary" disabled={busy || !dirty} onClick={() => {
           dispatch({ type: "updateSettings", settings: { printer: p } });
-          setMsg({ ok: true, text: "Printer settings saved." });
-        }}>Save printer</button>
+          setMsg({ ok: true, text: t("Printer settings saved.") });
+        }}>{t("Save printer")}</button>
       </div>
       {preview && (
-        <Modal title="Printer test page" onClose={() => setPreview(false)}>
+        <Modal title={t("Printer test page")} onClose={() => setPreview(false)}>
           <PrintPreview doc={testPageDoc({ ...state.settings, printer: p })} paperWidthMm={p.paperWidthMm} />
           <div className="row end">
-            <button className="btn" onClick={() => setPreview(false)}>Close</button>
-            <button className="btn primary" onClick={() => window.print()}>🖨 Print</button>
+            <button className="btn" onClick={() => setPreview(false)}>{t("Close")}</button>
+            <button className="btn primary" onClick={() => window.print()}>🖨 {t("Print")}</button>
           </div>
         </Modal>
       )}
@@ -225,22 +233,22 @@ function ServiceSettings() {
   return (
     <section className="panel">
       <div className="row between">
-        <h2>Services</h2>
-        <button className="btn primary" onClick={() => setEditing({ id: newId("s"), name: "", category: categories[0] ?? "General", priceCents: 0, durationMin: 30 })}>+ Add service</button>
+        <h2>{t("Services")}</h2>
+        <button className="btn primary" onClick={() => setEditing({ id: newId("s"), name: "", category: categories[0] ?? "General", priceCents: 0, durationMin: 30 })}>{t("+ Add service")}</button>
       </div>
       <table className="data">
-        <thead><tr><th>Category</th><th>Service</th><th className="num">Price</th><th className="num">Minutes</th><th /></tr></thead>
+        <thead><tr><th>{t("Category")}</th><th>{t("Service")}</th><th className="num">{t("Price")}</th><th className="num">{t("Minutes")}</th><th /></tr></thead>
         <tbody>
           {state.services.length === 0 && (
-            <tr><td colSpan={5} className="empty">No services yet. Tap <b>+ Add service</b> to add your first one, like "Gel Manicure" in "Manicure".</td></tr>
+            <tr><td colSpan={5} className="empty">{t("No services yet. Tap + Add service to add your first one, like \"Gel Manicure\" in \"Manicure\".")}</td></tr>
           )}
           {[...state.services].sort((a, b) => a.category.localeCompare(b.category)).map((s) => (
             <tr key={s.id} className={s.archived ? "voided" : ""}>
-              <td>{s.category}</td><td>{s.name}{s.archived && " (hidden)"}</td>
+              <td>{s.category}</td><td>{s.name}{s.archived && ` ${t("(hidden)")}`}</td>
               <td className="num">{fmt(s.priceCents)}</td><td className="num">{s.durationMin}</td>
               <td className="num row end">
-                <button className="btn sm" onClick={() => setEditing(s)}>Edit</button>
-                <button className="btn sm" onClick={() => dispatch({ type: "upsertService", service: { ...s, archived: !s.archived } })}>{s.archived ? "Show" : "Hide"}</button>
+                <button className="btn sm" onClick={() => setEditing(s)}>{t("Edit")}</button>
+                <button className="btn sm" onClick={() => dispatch({ type: "upsertService", service: { ...s, archived: !s.archived } })}>{s.archived ? t("Show") : t("Hide")}</button>
               </td>
             </tr>
           ))}
@@ -257,21 +265,21 @@ function ServiceForm({ service, categories, onClose }: { service: Service; categ
   const [price, setPrice] = useState(centsToInput(service.priceCents));
   const cents = parseMoney(price);
   return (
-    <Modal title={service.name ? `Edit ${service.name}` : "New service"} onClose={onClose}>
+    <Modal title={service.name ? t("Edit {name}", { name: service.name }) : t("New service")} onClose={onClose}>
       <div className="form-grid">
-        <label className="field">Name<input autoFocus value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} /></label>
-        <label className="field">Category
+        <label className="field">{t("Name")}<input autoFocus value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} /></label>
+        <label className="field">{t("Category")}
           <input list="cats" value={s.category} onChange={(e) => setS({ ...s, category: e.target.value })} />
           <datalist id="cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
         </label>
-        <label className="field">Price ($)<input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
-        <label className="field">Duration (min)<input type="number" value={s.durationMin} onChange={(e) => setS({ ...s, durationMin: Math.max(0, Number(e.target.value) || 0) })} /></label>
+        <label className="field">{t("Price ($)")}<input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>
+        <label className="field">{t("Duration (min)")}<input type="number" value={s.durationMin} onChange={(e) => setS({ ...s, durationMin: Math.max(0, Number(e.target.value) || 0) })} /></label>
       </div>
       <div className="row end">
-        <button className="btn" onClick={onClose}>Cancel</button>
+        <button className="btn" onClick={onClose}>{t("Cancel")}</button>
         <button className="btn primary" disabled={!s.name.trim() || !s.category.trim() || cents === null}
           onClick={() => { dispatch({ type: "upsertService", service: { ...s, name: s.name.trim(), category: s.category.trim(), priceCents: cents! } }); onClose(); }}>
-          Save
+          {t("Save")}
         </button>
       </div>
     </Modal>
@@ -286,33 +294,33 @@ function StaffSettings() {
   return (
     <section className="panel">
       <div className="row between">
-        <h2>Technicians</h2>
-        <button className="btn primary" onClick={() => setEditing({ id: newId("t"), name: "", color: COLORS[state.staff.length % COLORS.length], commissionPct: 60, active: true })}>+ Add technician</button>
+        <h2>{t("Technicians")}</h2>
+        <button className="btn primary" onClick={() => setEditing({ id: newId("t"), name: "", color: COLORS[state.staff.length % COLORS.length], commissionPct: 60, active: true })}>{t("+ Add technician")}</button>
       </div>
       <table className="data">
-        <thead><tr><th>Name</th><th className="num">Commission</th><th>Status</th><th /></tr></thead>
+        <thead><tr><th>{t("Name")}</th><th className="num">{t("Commission")}</th><th>{t("Status")}</th><th /></tr></thead>
         <tbody>
           {state.staff.length === 0 && (
-            <tr><td colSpan={4} className="empty">No technicians yet. Tap <b>+ Add technician</b> for each person who does services.</td></tr>
+            <tr><td colSpan={4} className="empty">{t("No technicians yet. Tap + Add technician for each person who does services.")}</td></tr>
           )}
           {state.staff.map((s) => (
             <tr key={s.id} className={s.active ? "" : "voided"}>
               <td><span className="dot" style={{ background: s.color }} /> {s.name}</td>
               <td className="num">{s.commissionPct}%</td>
-              <td>{s.active ? "Active" : "Inactive"}</td>
+              <td>{s.active ? t("Active") : t("Inactive")}</td>
               <td className="num row end">
-                <button className="btn sm" onClick={() => setEditing(s)}>Edit</button>
-                <button className="btn sm" onClick={() => dispatch({ type: "upsertStaff", staff: { ...s, active: !s.active } })}>{s.active ? "Deactivate" : "Activate"}</button>
+                <button className="btn sm" onClick={() => setEditing(s)}>{t("Edit")}</button>
+                <button className="btn sm" onClick={() => dispatch({ type: "upsertStaff", staff: { ...s, active: !s.active } })}>{s.active ? t("Deactivate") : t("Activate")}</button>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       {editing && (
-        <Modal title={editing.name ? `Edit ${editing.name}` : "New technician"} onClose={() => setEditing(null)}>
+        <Modal title={editing.name ? t("Edit {name}", { name: editing.name }) : t("New technician")} onClose={() => setEditing(null)}>
           <div className="form-grid">
-            <label className="field">Name<input autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
-            <label className="field">Commission (%)<input type="number" value={editing.commissionPct} onChange={(e) => setEditing({ ...editing, commissionPct: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} /></label>
+            <label className="field">{t("Name")}<input autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
+            <label className="field">{t("Commission (%)")}<input type="number" value={editing.commissionPct} onChange={(e) => setEditing({ ...editing, commissionPct: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} /></label>
           </div>
           <div className="chips">
             {COLORS.map((c) => (
@@ -320,8 +328,8 @@ function StaffSettings() {
             ))}
           </div>
           <div className="row end">
-            <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
-            <button className="btn primary" disabled={!editing.name.trim()} onClick={() => { dispatch({ type: "upsertStaff", staff: { ...editing, name: editing.name.trim() } }); setEditing(null); }}>Save</button>
+            <button className="btn" onClick={() => setEditing(null)}>{t("Cancel")}</button>
+            <button className="btn primary" disabled={!editing.name.trim()} onClick={() => { dispatch({ type: "upsertStaff", staff: { ...editing, name: editing.name.trim() } }); setEditing(null); }}>{t("Save")}</button>
           </div>
         </Modal>
       )}
@@ -344,7 +352,7 @@ function AccountSettings() {
 
   const load = useCallback(() => {
     getMe().then((m) => setMe(m.username), () => {});
-    listAccounts().then(setAccounts, (e: Error) => setMsg({ ok: false, text: e.message }));
+    listAccounts().then(setAccounts, (e: Error) => setMsg({ ok: false, text: t(e.message) }));
   }, []);
   useEffect(load, [load]);
 
@@ -356,7 +364,7 @@ function AccountSettings() {
       after?.();
       load();
     } catch (e) {
-      setMsg({ ok: false, text: (e as Error).message });
+      setMsg({ ok: false, text: t((e as Error).message) });
     }
   };
 
@@ -364,77 +372,77 @@ function AccountSettings() {
     <section className="panel">
       {msg && <p className={msg.ok ? "ok" : "error"} role="status">{msg.text}</p>}
 
-      <h2>Accounts</h2>
-      <p className="muted small">Everyone signs in with an account before they can open the POS. Each device stays signed in for 30 days.</p>
+      <h2>{t("Accounts")}</h2>
+      <p className="muted small">{t("Everyone signs in with an account before they can open the POS. Each device stays signed in for 30 days.")}</p>
       <table className="data">
-        <thead><tr><th>Username</th><th>Added</th><th /></tr></thead>
+        <thead><tr><th>{t("Username")}</th><th>{t("Added")}</th><th /></tr></thead>
         <tbody>
           {accounts.map((a) => (
             <tr key={a.username}>
-              <td>{a.username}{a.username === me && <span className="muted"> (you)</span>}</td>
-              <td>{new Date(a.createdAt).toLocaleDateString()}</td>
+              <td>{a.username}{a.username === me && <span className="muted"> {t("(you)")}</span>}</td>
+              <td>{new Date(a.createdAt).toLocaleDateString(locale())}</td>
               <td className="num row end">
-                <button className="btn sm" onClick={() => { setResetFor(a.username); setResetPass(""); }}>Reset password</button>
+                <button className="btn sm" onClick={() => { setResetFor(a.username); setResetPass(""); }}>{t("Reset password")}</button>
                 {a.username !== me && (
                   <button className="btn sm danger-outline" onClick={() => {
-                    if (window.confirm(`Remove the account "${a.username}"? Devices signed in with it are signed out.`)) {
-                      void run(() => removeAccount(a.username), `Removed ${a.username}.`);
+                    if (window.confirm(t("Remove the account \"{name}\"? Devices signed in with it are signed out.", { name: a.username }))) {
+                      void run(() => removeAccount(a.username), t("Removed {name}.", { name: a.username }));
                     }
-                  }}>Remove {a.username}</button>
+                  }}>{t("Remove {name}", { name: a.username })}</button>
                 )}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <h3>Add an account</h3>
+      <h3>{t("Add an account")}</h3>
       <div className="form-grid">
-        <label className="field">Username<input value={newName} autoComplete="off" autoCapitalize="none" onChange={(e) => setNewName(e.target.value)} placeholder="e.g. frontdesk" /></label>
-        <label className="field">Password (8+ characters)<input type="password" autoComplete="new-password" value={newPass} onChange={(e) => setNewPass(e.target.value)} /></label>
+        <label className="field">{t("Username")}<input value={newName} autoComplete="off" autoCapitalize="none" onChange={(e) => setNewName(e.target.value)} placeholder={t("e.g. frontdesk")} /></label>
+        <label className="field">{t("Password (8+ characters)")}<input type="password" autoComplete="new-password" value={newPass} onChange={(e) => setNewPass(e.target.value)} /></label>
       </div>
       <div className="row end">
         <button className="btn primary" disabled={!newName.trim() || newPass.length < 8}
-          onClick={() => run(() => addAccount(newName, newPass), `Added ${newName.trim().toLowerCase()}.`, () => { setNewName(""); setNewPass(""); })}>
-          Add account
+          onClick={() => run(() => addAccount(newName, newPass), t("Added {name}.", { name: newName.trim().toLowerCase() }), () => { setNewName(""); setNewPass(""); })}>
+          {t("Add account")}
         </button>
       </div>
 
-      <h2>Your password</h2>
+      <h2>{t("Your password")}</h2>
       <div className="form-grid">
-        <label className="field">Current password<input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
-        <label className="field">New password (8+ characters)<input type="password" autoComplete="new-password" value={mine} onChange={(e) => setMine(e.target.value)} /></label>
+        <label className="field">{t("Current password")}<input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
+        <label className="field">{t("New password (8+ characters)")}<input type="password" autoComplete="new-password" value={mine} onChange={(e) => setMine(e.target.value)} /></label>
       </div>
-      <p className="muted small">Your other devices are signed out when you change it.</p>
+      <p className="muted small">{t("Your other devices are signed out when you change it.")}</p>
       <div className="row end">
         <button className="btn primary" disabled={!current || mine.length < 8}
-          onClick={() => run(() => changeMyPassword(current, mine), "Password changed.", () => { setCurrent(""); setMine(""); })}>
-          Change my password
+          onClick={() => run(() => changeMyPassword(current, mine), t("Password changed."), () => { setCurrent(""); setMine(""); })}>
+          {t("Change my password")}
         </button>
       </div>
 
-      <h2>Manager PIN</h2>
-      <p className="muted small">Opens Reports and Settings and confirms voids. The server checks it; it is never sent to devices.</p>
+      <h2>{t("Manager PIN")}</h2>
+      <p className="muted small">{t("Opens Reports and Settings and confirms voids. The server checks it; it is never sent to devices.")}</p>
       <div className="form-grid">
-        <label className="field">New PIN (4–8 digits)<input inputMode="numeric" type="password" autoComplete="off" value={pin} onChange={(e) => setPinValue(e.target.value.replace(/\D/g, ""))} /></label>
+        <label className="field">{t("New PIN (4–8 digits)")}<input inputMode="numeric" type="password" autoComplete="off" value={pin} onChange={(e) => setPinValue(e.target.value.replace(/\D/g, ""))} /></label>
       </div>
       <div className="row end">
         <button className="btn primary" disabled={!/^\d{4,8}$/.test(pin)}
-          onClick={() => run(() => setPin(pin), "Manager PIN changed.", () => setPinValue(""))}>
-          Change PIN
+          onClick={() => run(() => setPin(pin), t("Manager PIN changed."), () => setPinValue(""))}>
+          {t("Change PIN")}
         </button>
       </div>
 
       {resetFor && (
-        <Modal title={`New password for ${resetFor}`} onClose={() => setResetFor(null)}>
-          <label className="field">New password (8+ characters)
+        <Modal title={t("New password for {name}", { name: resetFor })} onClose={() => setResetFor(null)}>
+          <label className="field">{t("New password (8+ characters)")}
             <input type="password" autoComplete="new-password" autoFocus value={resetPass} onChange={(e) => setResetPass(e.target.value)} />
           </label>
-          <p className="muted small">{resetFor === me ? "Your other devices are signed out." : `Devices signed in as ${resetFor} are signed out.`}</p>
+          <p className="muted small">{resetFor === me ? t("Your other devices are signed out.") : t("Devices signed in as {name} are signed out.", { name: resetFor })}</p>
           <div className="row end">
-            <button className="btn" onClick={() => setResetFor(null)}>Cancel</button>
+            <button className="btn" onClick={() => setResetFor(null)}>{t("Cancel")}</button>
             <button className="btn primary" disabled={resetPass.length < 8}
-              onClick={() => { const who = resetFor; setResetFor(null); void run(() => resetPassword(who, resetPass), `New password set for ${who}.`); }}>
-              Set password
+              onClick={() => { const who = resetFor; setResetFor(null); void run(() => resetPassword(who, resetPass), t("New password set for {name}.", { name: who })); }}>
+              {t("Set password")}
             </button>
           </div>
         </Modal>
@@ -454,34 +462,34 @@ function DataSettings() {
       const data = JSON.parse(await file.text()) as PosState;
       if (!data.settings || !Array.isArray(data.tickets) || !Array.isArray(data.services)) throw new Error("bad");
       dispatch({ type: "replaceState", state: normalizeState(data) });
-      setMsg(`Restored backup: ${data.tickets.length} tickets, ${data.customers?.length ?? 0} customers.`);
+      setMsg(t("Restored backup: {tickets} tickets, {customers} customers.", { tickets: data.tickets.length, customers: data.customers?.length ?? 0 }));
     } catch {
-      setMsg("That file is not a POS UniJV backup.");
+      setMsg(t("That file is not a POS UniJV backup."));
     }
   };
 
   return (
     <section className="panel">
-      <h2>Backup</h2>
+      <h2>{t("Backup")}</h2>
       <p>
         {status === "local"
-          ? "Your data is saved in this browser on this device."
-          : "Your data is saved on the POS server and shared by every device. The server also keeps a copy for each of the last 30 days in its data/backups folder."}{" "}
-        Download a backup every day and keep it somewhere safe (USB drive, Google Drive).
+          ? t("Your data is saved in this browser on this device.")
+          : t("Your data is saved on the POS server and shared by every device. The server also keeps a copy for each of the last 30 days in its data/backups folder.")}{" "}
+        {t("Download a backup every day and keep it somewhere safe (USB drive, Google Drive).")}
       </p>
       <div className="row">
         <button className="btn primary" onClick={() => download(`pos-unijv-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(state, null, 2), "application/json")}>
-          ⬇ Download backup
+          ⬇ {t("Download backup")}
         </button>
-        <button className="btn" onClick={() => fileRef.current?.click()}>⬆ Restore from backup</button>
+        <button className="btn" onClick={() => fileRef.current?.click()}>⬆ {t("Restore from backup")}</button>
         <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
       </div>
       {msg && <p className="ok">{msg}</p>}
-      <h2>Danger zone</h2>
-      <button className="btn danger" onClick={() => setConfirmReset(true)}>Erase all data</button>
+      <h2>{t("Danger zone")}</h2>
+      <button className="btn danger" onClick={() => setConfirmReset(true)}>{t("Erase all data")}</button>
       {confirmReset && (
-        <PinPrompt title="Erase ALL tickets, customers and gift cards?" onCancel={() => setConfirmReset(false)}
-          onConfirm={() => { dispatch({ type: "replaceState", state: seedState() }); setConfirmReset(false); setMsg("All data erased."); }} />
+        <PinPrompt title={t("Erase ALL tickets, customers and gift cards?")} onCancel={() => setConfirmReset(false)}
+          onConfirm={() => { dispatch({ type: "replaceState", state: seedState() }); setConfirmReset(false); setMsg(t("All data erased.")); }} />
       )}
     </section>
   );

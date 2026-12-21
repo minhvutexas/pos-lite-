@@ -14,8 +14,9 @@ import { BadActionError, SharedState } from "./sharedState";
 import { createPlatform, ownerAuth } from "./platform";
 import { Salons } from "./salons";
 import {
-  clientIp, cookieToken, html, MAX_PRINT_BODY, readBody, readJson, redirect, safeNext, send, setSessionCookie,
+  addCookie, backTo, clientIp, cookieToken, html, langOf, MAX_PRINT_BODY, readBody, readJson, redirect, safeNext, send, setSessionCookie,
 } from "./http";
+import { LANG_COOKIE, LANG_COOKIE_DAYS, parseLang } from "../src/i18n/i18n";
 
 export const FIRST_LOGIN_FILE = "first-login.txt";
 export { clientIp, COOKIE } from "./http";
@@ -36,14 +37,20 @@ export function createApi(store: SharedState, auth: Auth, printPolicy: PrintPoli
     const url = new URL(req.url ?? "/", "http://x");
     const route = `${req.method} ${url.pathname}`;
     const token = cookieToken(req);
+    const lang = langOf(req);
     try {
       // --- Pages that work without signing in -----------------------------------
+      if (route === "GET /lang") {
+        const chosen = parseLang(url.searchParams.get("set"));
+        if (chosen) addCookie(req, res, LANG_COOKIE, chosen, LANG_COOKIE_DAYS * 86_400, "/", false);
+        return redirect(res, backTo(url.searchParams.get("next")));
+      }
       if ((route === "GET /login" || route === "POST /login") && isPhone({ userAgent: String(req.headers["user-agent"] ?? "") })) {
-        return html(res, 200, phonePage(String(req.headers.host ?? "this address")));
+        return html(res, 200, phonePage(String(req.headers.host ?? "this address"), lang));
       }
       if (route === "GET /login") {
         if (auth.check(token)) return redirect(res, safeNext(url.searchParams.get("next")));
-        return html(res, 200, loginPage({ next: safeNext(url.searchParams.get("next")) }));
+        return html(res, 200, loginPage({ next: safeNext(url.searchParams.get("next")), lang }));
       }
       if (route === "POST /login") {
         const form = new URLSearchParams(await readBody(req, 10_000));
@@ -54,7 +61,7 @@ export function createApi(store: SharedState, auth: Auth, printPolicy: PrintPoli
           return redirect(res, nextPath);
         } catch (e) {
           if (!(e instanceof AuthError)) throw e;
-          return html(res, e.status, loginPage({ next: nextPath, error: e.message, username: form.get("username") ?? "" }));
+          return html(res, e.status, loginPage({ next: nextPath, error: e.message, username: form.get("username") ?? "", lang }));
         }
       }
       if (route === "POST /logout") {

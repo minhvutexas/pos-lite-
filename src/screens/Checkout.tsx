@@ -4,9 +4,11 @@ import { findGiftCard, validatePayment } from "../domain/reducer";
 import { applyTender, changeDue, computeTotals, paidSoFar, salesByStaff } from "../domain/ticket";
 import type { Payment, PaymentMethod } from "../domain/types";
 import { nowIso, useStore } from "../state/store";
+import { customerLabel, t } from "../i18n/lang";
 import { Keypad, Modal } from "../ui/common";
 
 const METHOD_LABEL: Record<PaymentMethod, string> = { cash: "Cash", card: "Card", giftcard: "Gift card" };
+const methodLabel = (m: PaymentMethod) => t(METHOD_LABEL[m]);
 
 export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onClose: () => void; onPaid: () => void }) {
   const { state, dispatch } = useStore();
@@ -45,13 +47,13 @@ export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onCl
   const addPayment = () => {
     setError("");
     const cents = amountText ? parseMoney(amountText) : remaining;
-    if (cents === null || cents <= 0) return setError("Enter an amount.");
+    if (cents === null || cents <= 0) return setError(t("Enter an amount."));
     if (method === "giftcard") {
       const card = findGiftCard(state, giftCode);
-      if (!card) return setError("Gift card not found.");
+      if (!card) return setError(t("Gift card not found."));
       const used = payments.filter((p) => p.giftCardCode === card.code).reduce((s, p) => s + p.amountCents, 0);
       const available = card.balanceCents - used;
-      if (available <= 0) return setError(`Gift card ${card.code} has no balance left.`);
+      if (available <= 0) return setError(t("Gift card {code} has no balance left.", { code: card.code }));
       const p = applyTender(remaining, "giftcard", Math.min(cents, available), card.code);
       if (p) setPayments([...payments, p]);
     } else {
@@ -63,13 +65,13 @@ export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onCl
 
   const complete = () => {
     const err = validatePayment(state, ticket.id, checkout, payments);
-    if (err) return setError(err);
+    if (err) return setError(t(err));
     dispatch({ type: "payTicket", at: nowIso(), ticketId: ticket.id, checkout, payments });
     onPaid();
   };
 
   return (
-    <Modal title={`Checkout · Ticket #${ticket.number} · ${ticket.customerName}`} onClose={onClose} wide>
+    <Modal title={t("Checkout · Ticket #{n} · {name}", { n: ticket.number, name: customerLabel(ticket.customerName) })} onClose={onClose} wide>
       <div className="checkout">
         <div className="checkout-left">
           <table className="lines compact">
@@ -77,7 +79,7 @@ export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onCl
               {ticket.lines.map((l) => (
                 <tr key={l.id}>
                   <td>{l.name}</td>
-                  <td className="muted">{state.staff.find((s) => s.id === l.staffId)?.name ?? <span className="error">Unassigned</span>}</td>
+                  <td className="muted">{state.staff.find((s) => s.id === l.staffId)?.name ?? <span className="error">{t("Unassigned")}</span>}</td>
                   <td className="num">{fmt(l.priceCents)}</td>
                 </tr>
               ))}
@@ -86,7 +88,7 @@ export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onCl
 
           <fieldset disabled={!editable}>
             <div className="field-row">
-              <label>Discount</label>
+              <label>{t("Discount")}</label>
               <input inputMode="decimal" value={discountText} onChange={(e) => setDiscountText(e.target.value)} placeholder="0" />
               <div className="seg">
                 <button className={!discountPct ? "on" : ""} onClick={() => setDiscountPct(false)}>$</button>
@@ -96,14 +98,14 @@ export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onCl
 
             {customer && (
               <div className="field-row">
-                <label>Points <span className="muted small">({customer.points} available, {fmt(state.settings.pointValueCents)}/pt)</span></label>
+                <label>{t("Points")} <span className="muted small">{t("({n} available, {value}/pt)", { n: customer.points, value: fmt(state.settings.pointValueCents) })}</span></label>
                 <input type="number" min={0} max={maxPoints} value={points || ""} placeholder="0"
                   onChange={(e) => setPoints(Math.min(maxPoints, Math.max(0, Math.floor(Number(e.target.value) || 0))))} />
-                <button className="btn sm" onClick={() => setPoints(maxPoints)}>Max</button>
+                <button className="btn sm" onClick={() => setPoints(maxPoints)}>{t("Max")}</button>
               </div>
             )}
 
-            <h3>Tips</h3>
+            <h3>{t("Tips")}</h3>
             {Object.entries(sales).map(([staffId, staffSales]) => {
               const s = state.staff.find((x) => x.id === staffId);
               return (
@@ -120,33 +122,33 @@ export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onCl
               );
             })}
           </fieldset>
-          {!editable && <p className="muted small">Remove payments to change discount or tips.</p>}
+          {!editable && <p className="muted small">{t("Remove payments to change discount or tips.")}</p>}
 
           <dl className="totals">
-            <dt>Subtotal</dt><dd>{fmt(totals.subtotalCents)}</dd>
-            {totals.discountCents > 0 && <><dt>Discount</dt><dd>−{fmt(totals.discountCents)}</dd></>}
-            {totals.pointsDiscountCents > 0 && <><dt>Points</dt><dd>−{fmt(totals.pointsDiscountCents)}</dd></>}
-            {state.settings.taxRatePct > 0 && <><dt>Tax ({state.settings.taxRatePct}%)</dt><dd>{fmt(totals.taxCents)}</dd></>}
-            {totals.tipCents > 0 && <><dt>Tips</dt><dd>{fmt(totals.tipCents)}</dd></>}
-            <dt className="grand">Total</dt><dd className="grand">{fmt(totals.totalCents)}</dd>
+            <dt>{t("Subtotal")}</dt><dd>{fmt(totals.subtotalCents)}</dd>
+            {totals.discountCents > 0 && <><dt>{t("Discount")}</dt><dd>−{fmt(totals.discountCents)}</dd></>}
+            {totals.pointsDiscountCents > 0 && <><dt>{t("Points")}</dt><dd>−{fmt(totals.pointsDiscountCents)}</dd></>}
+            {state.settings.taxRatePct > 0 && <><dt>{t("Tax ({pct}%)", { pct: state.settings.taxRatePct })}</dt><dd>{fmt(totals.taxCents)}</dd></>}
+            {totals.tipCents > 0 && <><dt>{t("Tips")}</dt><dd>{fmt(totals.tipCents)}</dd></>}
+            <dt className="grand">{t("Total")}</dt><dd className="grand">{fmt(totals.totalCents)}</dd>
           </dl>
         </div>
 
         <div className="checkout-right">
           <div className="seg big">
             {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
-              <button key={m} className={method === m ? "on" : ""} onClick={() => setMethod(m)}>{METHOD_LABEL[m]}</button>
+              <button key={m} className={method === m ? "on" : ""} onClick={() => setMethod(m)}>{methodLabel(m)}</button>
             ))}
           </div>
           {method === "giftcard" && (
-            <input className="search" placeholder="Gift card code" value={giftCode} onChange={(e) => setGiftCode(e.target.value.toUpperCase())} />
+            <input className="search" placeholder={t("Gift card code")} value={giftCode} onChange={(e) => setGiftCode(e.target.value.toUpperCase())} />
           )}
           {method === "giftcard" && giftCode && (
             <p className="small muted">
-              {findGiftCard(state, giftCode) ? `Balance ${fmt(findGiftCard(state, giftCode)!.balanceCents)}` : "No card with that code"}
+              {findGiftCard(state, giftCode) ? t("Balance {amount}", { amount: fmt(findGiftCard(state, giftCode)!.balanceCents) }) : t("No card with that code")}
             </p>
           )}
-          <div className="amount-display">{amountText ? `$${amountText}` : <span className="muted">{fmt(Math.max(0, remaining))} (exact)</span>}</div>
+          <div className="amount-display">{amountText ? `$${amountText}` : <span className="muted">{t("{amount} (exact)", { amount: fmt(Math.max(0, remaining)) })}</span>}</div>
           {method === "cash" && (
             <div className="row quick">
               {[2000, 5000, 10000].map((c) => (
@@ -156,25 +158,25 @@ export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onCl
           )}
           <Keypad value={amountText} onChange={setAmountText} />
           <button className="btn primary wide" disabled={remaining <= 0} onClick={addPayment}>
-            Add {METHOD_LABEL[method]} payment
+            {t("Add {method} payment", { method: methodLabel(method) })}
           </button>
 
           <ul className="payments">
             {payments.map((p, i) => (
               <li key={i}>
-                <span>{METHOD_LABEL[p.method]}{p.giftCardCode ? ` ${p.giftCardCode}` : ""}</span>
+                <span>{methodLabel(p.method)}{p.giftCardCode ? ` ${p.giftCardCode}` : ""}</span>
                 <b>{fmt(p.amountCents)}</b>
-                <button className="btn ghost sm" onClick={() => setPayments(payments.filter((_, j) => j !== i))} aria-label="Remove payment">✕</button>
+                <button className="btn ghost sm" onClick={() => setPayments(payments.filter((_, j) => j !== i))} aria-label={t("Remove payment")}>✕</button>
               </li>
             ))}
           </ul>
           <div className="balance">
-            <span>{remaining > 0 ? "Remaining" : "Paid in full"}</span>
+            <span>{remaining > 0 ? t("Remaining") : t("Paid in full")}</span>
             <b>{fmt(Math.max(0, remaining))}</b>
           </div>
-          {change > 0 && <div className="change">Change due <b>{fmt(change)}</b></div>}
+          {change > 0 && <div className="change">{t("Change due")} <b>{fmt(change)}</b></div>}
           {error && <p className="error">{error}</p>}
-          <button className="btn success wide lg" disabled={remaining !== 0} onClick={complete}>Complete sale</button>
+          <button className="btn success wide lg" disabled={remaining !== 0} onClick={complete}>{t("Complete sale")}</button>
         </div>
       </div>
     </Modal>

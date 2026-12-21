@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { BadActionError } from "./sharedState";
+import { LANG_COOKIE, pickLang, type Lang } from "../src/i18n/i18n";
 
 /** Small HTTP helpers shared by the salon API (plugin.ts) and the site around it (platform.ts). */
 
@@ -120,11 +121,21 @@ export function readCookie(req: IncomingMessage, name: string): string | undefin
   return undefined;
 }
 
-/** Adds a Set-Cookie header (keeps any set before it). HttpOnly, SameSite=Lax, Secure on HTTPS. */
-export function addCookie(req: IncomingMessage, res: ServerResponse, name: string, value: string, maxAgeSec: number, cookiePath = "/") {
-  const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${cookiePath}`, "HttpOnly", "SameSite=Lax", `Max-Age=${maxAgeSec}`];
+/** Adds a Set-Cookie header (keeps any set before it). HttpOnly (unless told not to), SameSite=Lax, Secure on HTTPS. */
+export function addCookie(req: IncomingMessage, res: ServerResponse, name: string, value: string, maxAgeSec: number, cookiePath = "/", httpOnly = true) {
+  const parts = [`${name}=${encodeURIComponent(value)}`, `Path=${cookiePath}`, ...(httpOnly ? ["HttpOnly"] : []), "SameSite=Lax", `Max-Age=${maxAgeSec}`];
   if (isHttps(req)) parts.push("Secure");
   const prev = res.getHeader("Set-Cookie");
   const list = prev === undefined ? [] : Array.isArray(prev) ? prev.map(String) : [String(prev)];
   res.setHeader("Set-Cookie", [...list, parts.join("; ")]);
+}
+
+/** This device's language: its pos_lang cookie, else the browser's own language. */
+export function langOf(req: IncomingMessage): Lang {
+  return pickLang(readCookie(req, LANG_COOKIE), String(req.headers["accept-language"] ?? ""));
+}
+
+/** A same-site path to go back to after switching language (the sign-in page is fine here). */
+export function backTo(v: string | null | undefined): string {
+  return v && v.startsWith("/") && !v.startsWith("//") && !v.startsWith("/\\") ? v : "/";
 }

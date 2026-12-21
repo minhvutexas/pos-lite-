@@ -4,7 +4,8 @@ import type { IncomingMessage } from "node:http";
 import type { Connect } from "vite";
 import { isPhone } from "../src/domain/device";
 import { Auth, AuthError, Limiter, MIN_PASSWORD, SESSION_DAYS } from "./auth";
-import { addCookie, clientIp, COOKIE, html, readBody, readCookie, redirect, safeNext, send } from "./http";
+import { addCookie, backTo, clientIp, COOKIE, html, langOf, readBody, readCookie, redirect, safeNext, send } from "./http";
+import { LANG_COOKIE, LANG_COOKIE_DAYS, parseLang, translate } from "../src/i18n/i18n";
 import { phonePage } from "./loginPage";
 import { createApi } from "./plugin";
 import { defaultPrintPolicy } from "./printer";
@@ -75,7 +76,15 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
     const url = new URL(req.url ?? "/", "http://x");
     const route = `${req.method} ${url.pathname}`;
     const phone = isPhone({ userAgent: String(req.headers["user-agent"] ?? "") });
+    const lang = langOf(req);
     try {
+      // --- Language: English / Tiếng Việt, remembered on this device -----------------
+      if (route === "GET /lang") {
+        const chosen = parseLang(url.searchParams.get("set"));
+        if (chosen) addCookie(req, res, LANG_COOKIE, chosen, LANG_COOKIE_DAYS * 86_400, "/", false);
+        return redirect(res, backTo(url.searchParams.get("next")));
+      }
+
       const salonId = readCookie(req, SALON_COOKIE);
       const record = salons.get(salonId);
       const active = record?.status === "active" ? record : undefined;
@@ -95,7 +104,7 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
             return redirect(res, "/admin");
           } catch (e) {
             if (!(e instanceof AuthError)) throw e;
-            return html(res, e.status, ownerLoginPage({ error: e.message, username: form.get("username") ?? "" }));
+            return html(res, e.status, ownerLoginPage({ error: e.message, username: form.get("username") ?? "", lang }));
           }
         }
         if (route === "POST /admin/logout") {
@@ -104,12 +113,12 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
           return redirect(res, "/admin");
         }
         if (!me) {
-          if (route === "GET /admin") return html(res, 200, ownerLoginPage({}));
+          if (route === "GET /admin") return html(res, 200, ownerLoginPage({ lang }));
           return redirect(res, "/admin");
         }
         if (route === "GET /admin") {
           const notice = ADMIN_NOTICES[url.searchParams.get("done") ?? ""];
-          return html(res, 200, ownerPage({ salons: salons.list(), owner: me.username, notice, signupOpen }));
+          return html(res, 200, ownerPage({ salons: salons.list(), owner: me.username, notice, signupOpen, lang }));
         }
         if (route === "POST /admin/salons") {
           const form = new URLSearchParams(await readBody(req, 10_000));
@@ -126,11 +135,11 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
       // --- Public pages ---------------------------------------------------------------
       if (route === "GET /api/health") return send(res, 200, { ok: true, app: "pos-unijv", serverPrinting: printPolicy.enabled });
       if ((route === "GET /" || route === "GET /index.html") && !who && !url.searchParams.has("kiosk")) {
-        return html(res, 200, landingPage({ signupOpen, contact }));
+        return html(res, 200, landingPage({ signupOpen, contact, lang }));
       }
       if (route === "GET /signup") {
         if (!signupOpen) return redirect(res, "/", 302);
-        return html(res, 200, signupPage({}));
+        return html(res, 200, signupPage({ lang }));
       }
       if (route === "POST /signup") {
         if (!signupOpen) return redirect(res, "/");
@@ -139,26 +148,26 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
         const values = Object.fromEntries(SIGNUP_FIELDS.map((k) => [k, form.get(k) ?? ""]));
         const ip = clientIp(req);
         // A hidden field only robots fill in: pretend it worked, keep nothing.
-        if (form.get("website")) return html(res, 200, signupDonePage({ name: values.salonName, id: "00000", username: values.username, email: values.email }, contact));
+        if (form.get("website")) return html(res, 200, signupDonePage({ name: values.salonName, id: "00000", username: values.username, email: values.email }, contact, lang));
         try {
           if (signupByIp.blocked(ip)) throw new AuthError("Too many sign-ups from this address. Try again in an hour.", 429);
           const created = salons.signUp({ ...values, password: form.get("password") ?? "", pin: form.get("pin") ?? "" } as never);
           signupByIp.fail(ip);
           console.log(`[pos-unijv] New salon sign-up "${created.id}" (${created.name}, ${created.email}). Approve it at /admin.`);
-          return html(res, 200, signupDonePage(created, contact));
+          return html(res, 200, signupDonePage(created, contact, lang));
         } catch (e) {
           if (!(e instanceof AuthError)) throw e;
-          return html(res, e.status, signupPage({ values, error: e.message }));
+          return html(res, e.status, signupPage({ values, error: e.message, lang }));
         }
       }
 
       if ((route === "GET /login" || route === "POST /login") && phone) {
-        return html(res, 200, phonePage(String(req.headers.host ?? "this address")));
+        return html(res, 200, phonePage(String(req.headers.host ?? "this address"), lang));
       }
       if (route === "GET /login") {
         const nextPath = safeNext(url.searchParams.get("next"));
         if (who) return redirect(res, nextPath);
-        return html(res, 200, salonLoginPage({ next: nextPath, salonId: record?.id ?? "", signupOpen }));
+        return html(res, 200, salonLoginPage({ next: nextPath, salonId: record?.id ?? "", signupOpen, lang }));
       }
       if (route === "POST /login") {
         const form = new URLSearchParams(await readBody(req, 10_000));
@@ -166,7 +175,7 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
         const salonInput = (form.get("salon") ?? "").trim().toLowerCase();
         const username = form.get("username") ?? "";
         const again = (status: number, error?: string, notice?: string) =>
-          html(res, status, salonLoginPage({ next: nextPath, error, notice, salonId: salonInput, username, signupOpen }));
+          html(res, status, salonLoginPage({ next: nextPath, error, notice, salonId: salonInput, username, signupOpen, lang }));
         const ip = clientIp(req);
         const target = salons.get(salonInput);
         if (!target) {
@@ -186,8 +195,8 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
         if (target.status !== "active") {
           auth.logout(t);
           return again(403, undefined, target.status === "pending"
-            ? `Your salon is waiting for approval. If you haven't yet, send a screenshot of your sign-up page to ${contact.email} or text it to ${contact.phone}.`
-            : `This salon is switched off. Contact us at ${contact.email} or ${contact.phone}.`);
+            ? translate(lang, "Your salon is waiting for approval. If you haven't yet, send a screenshot of your sign-up page to {email} or text it to {phone}.", contact)
+            : translate(lang, "This salon is switched off. Contact us at {email} or {phone}.", contact));
         }
         addCookie(req, res, SALON_COOKIE, target.id, 400 * 86_400);
         addCookie(req, res, COOKIE, t, SESSION_SEC);

@@ -1,3 +1,5 @@
+import type { Lang } from "../i18n/i18n";
+
 // All money is stored as integer cents.
 
 export type Service = {
@@ -117,6 +119,8 @@ export type Settings = {
   halfTurnBelowCents: number;
   managerPin: string;
   receiptFooter: string;
+  /** Language of printed receipts (they are for customers). Each device picks its own screen language. */
+  receiptLang: Lang;
   printer: PrinterSettings;
 };
 
