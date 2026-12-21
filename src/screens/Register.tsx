@@ -302,8 +302,10 @@ function TurnPanel({ selectedStaffId, onSelect, busy }: { selectedStaffId: strin
                 <span className="turn-count">{e.turns}</span>
               </button>
               <div className="turn-actions">
-                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: -0.5 })} aria-label={t("Minus half turn")}>−½</button>
-                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: 0.5 })} aria-label={t("Plus half turn")}>+½</button>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: -1 })} aria-label={t("Minus one turn")} title={t("Minus one turn")}>−1</button>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: -0.5 })} aria-label={t("Minus half turn")} title={t("Minus half turn")}>−½</button>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: 0.5 })} aria-label={t("Plus half turn")} title={t("Plus half turn")}>+½</button>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: 1 })} aria-label={t("Plus one turn")} title={t("Plus one turn")}>+1</button>
                 <button className="btn ghost sm" onClick={() => dispatch({ type: "clockOut", staffId: s.id })}>{t("Out")}</button>
               </div>
             </li>

@@ -11,11 +11,19 @@ import { LANG_NAMES, translate, type Lang, type Vars } from "../src/i18n/i18n";
 export const esc = (s: string) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-export type Contact = { email: string; phone: string };
+/** reviewUrl: where "Satisfied" on the introduction page sends people (a Google review link). */
+export type Contact = { email: string; phone: string; reviewUrl?: string };
 
-/** Contact shown on the introduction page. Change with POS_CONTACT_EMAIL / POS_CONTACT_PHONE. */
+/**
+ * Contact shown on the introduction page. Change with POS_CONTACT_EMAIL / POS_CONTACT_PHONE,
+ * and set POS_REVIEW_URL to your Google "Get review link" address.
+ */
 export function contactFromEnv(env: NodeJS.ProcessEnv = process.env): Contact {
-  return { email: env.POS_CONTACT_EMAIL || "jimmyvu@unijv.com", phone: env.POS_CONTACT_PHONE || "(346) 672-9523" };
+  return {
+    email: env.POS_CONTACT_EMAIL || "jimmyvu@unijv.com",
+    phone: env.POS_CONTACT_PHONE || "(346) 672-9523",
+    reviewUrl: env.POS_REVIEW_URL || "",
+  };
 }
 
 const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
@@ -161,6 +169,34 @@ const LANDING_CSS = `
   footer a:hover { text-decoration: underline; }
   footer .links { display: flex; gap: 16px; }
 
+  /* Customer feedback: "Satisfied" goes to a Google review, "Not satisfied" opens a star rating
+     whose stars each start an email to the team. No scripts, so it works under the page's CSP. */
+  .review { text-align: center; }
+  .review .sub { margin-bottom: 28px; }
+  .rv-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 640px; margin: 0 auto; align-items: start; }
+  .rv-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 160px;
+    border-radius: 18px; color: #fff; font-size: 1.3rem; font-weight: 600; text-decoration: none; cursor: pointer;
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.12); transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease; }
+  .rv-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgb(0 0 0 / 0.16); }
+  .rv-btn .emoji { font-size: 3rem; line-height: 1; }
+  .rv-btn small { font-size: 0.85rem; font-weight: 500; opacity: 0.9; }
+  .rv-btn.yes { background: #22a55e; }
+  .rv-btn.yes:hover { background: #178a49; }
+  .rv-no { background: none; border: 0; padding: 0; border-radius: 18px; }
+  .rv-no > summary.rv-btn { padding: 0; background: #e6483a; list-style: none; }
+  .rv-no > summary.rv-btn:hover, .rv-no[open] > summary.rv-btn { background: #c73629; }
+  .rv-no > summary.rv-btn::after { content: none; }
+  .rv-panel { margin-top: 12px; background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 20px 18px; text-align: center; }
+  .rv-panel h3 { font-size: 1.1rem; }
+  .rv-panel p { margin: 0 0 14px; color: var(--muted); font-size: 0.9rem; }
+  .rv-panel p.hint { margin: 12px 0 0; font-size: 0.82rem; }
+  /* Reversed so hovering a star also lights the stars before it. */
+  .stars { display: flex; flex-direction: row-reverse; justify-content: center; gap: 4px; }
+  .stars a { font-size: 2.2rem; line-height: 1; color: #d9dce1; text-decoration: none; padding: 2px 4px; border-radius: 6px; transition: color 0.1s ease, transform 0.1s ease; }
+  .stars a:hover, .stars a:hover ~ a, .stars a:focus-visible, .stars a:focus-visible ~ a { color: #f5b400; }
+  .stars a:hover { transform: scale(1.1); }
+  @media (prefers-reduced-motion: reduce) { .rv-btn, .stars a { transition: none; } .rv-btn:hover, .stars a:hover { transform: none; } }
+
   @media (max-width: 900px) {
     .hero { grid-template-columns: 1fr; }
     .grid { grid-template-columns: repeat(2, 1fr); }
@@ -173,6 +209,8 @@ const LANDING_CSS = `
     .mock .side { display: none; }
     .mock .body { grid-template-columns: 1fr 1fr; }
     .mock .col.turns { display: none; }
+    .rv-row { grid-template-columns: 1fr; }
+    .rv-btn { min-height: 130px; }
     section { padding: 52px 0; }
     header.top nav a.link { display: none; }
   }
@@ -198,6 +236,45 @@ const FAQ: [string, string][] = [
   ["Who can see my salon's data?", "Only accounts you create for your salon. Every salon has its own separate data and sign-in, and reports and settings need your manager PIN."],
   ["Can I move my customers over?", "Contact us and we will help you bring your customer list over."],
 ];
+
+/** Opens an email to the team with the subject and body filled in. */
+const mailtoHref = (email: string, subject: string, body: string) =>
+  `mailto:${esc(email)}?subject=${encodeURIComponent(subject)}&amp;body=${encodeURIComponent(body)}`;
+
+/** "How was your experience?" Right below the sign-up buttons at the top of the introduction page. */
+function reviewSection(contact: Contact, t: (text: string, vars?: Vars) => string): string {
+  const reviewUrl = /^https:\/\//i.test(contact.reviewUrl ?? "") ? contact.reviewUrl! : "";
+  const satisfied = reviewUrl
+    ? `<a class="rv-btn yes" href="${esc(reviewUrl)}" target="_blank" rel="noopener noreferrer"><span class="emoji" aria-hidden="true">🙂</span><span>${t("Satisfied")}</span><small>${t("Leave us a Google review")}</small></a>`
+    : `<a class="rv-btn yes" href="${mailtoHref(contact.email, t("POS UniJV: happy customer"), t("What do you like about POS UniJV?") + "\n\n")}"><span class="emoji" aria-hidden="true">🙂</span><span>${t("Satisfied")}</span><small>${t("Tell us what you like")}</small></a>`;
+  const stars = [5, 4, 3, 2, 1]
+    .map((n) => {
+      const subject = t("POS UniJV feedback: {n} of 5 stars", { n });
+      const body = `${t("Rating: {n} of 5 stars", { n })}\n${t("Salon:")} \n\n${t("What can we do better?")}\n`;
+      const label = n === 1 ? t("1 star") : t("{n} stars", { n });
+      return `<a href="${mailtoHref(contact.email, subject, body)}" aria-label="${esc(label)}" title="${esc(label)}">★</a>`;
+    })
+    .join("");
+  return `
+<section id="review" class="review">
+  <div class="wrap">
+    <h2>${t("How was your experience?")}</h2>
+    <p class="sub">${t("Already using POS UniJV at your salon? Tap a button below to let us know.")}</p>
+    <div class="rv-row">
+      ${satisfied}
+      <details class="rv-no">
+        <summary class="rv-btn no"><span class="emoji" aria-hidden="true">🙁</span><span>${t("Not satisfied")}</span></summary>
+        <div class="rv-panel">
+          <h3>${t("We're sorry to hear that")}</h3>
+          <p>${t("Please rate your experience and tell us what went wrong. This goes straight to our management team.")}</p>
+          <div class="stars" role="group" aria-label="${t("Star rating")}">${stars}</div>
+          <p class="hint">${t("Tapping a star opens an email to our team. Add what we can do better, then send it.")}</p>
+        </div>
+      </details>
+    </div>
+  </div>
+</section>`;
+}
 
 export function landingPage({ signupOpen, contact, lang = "en" }: { signupOpen: boolean; contact: Contact; lang?: Lang }): string {
   const t = tr(lang);
@@ -258,6 +335,7 @@ export function landingPage({ signupOpen, contact, lang = "en" }: { signupOpen: 
     </div>
   </div>
 </section>
+${reviewSection(contact, t)}
 
 <section class="alt">
   <div class="wrap">

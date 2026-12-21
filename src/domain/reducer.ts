@@ -1,5 +1,6 @@
 import { dayKey, normalizePhone } from "./money";
 import { computeTotals, paidSoFar, salesByStaff, type CheckoutInput } from "./ticket";
+import { pointsEarned as earnedPoints } from "./rewards";
 import { turnCredit } from "./turns";
 import type {
   Customer, GiftCard, Payment, PaymentMethod, PosState, Service, Settings, Staff, Ticket,
@@ -42,6 +43,7 @@ export function validatePayment(state: PosState, ticketId: string, checkout: Che
   if (ticket.lines.length === 0) return "Add at least one service.";
   if (ticket.lines.some((l) => !l.staffId)) return "Assign a technician to every service.";
   const customer = state.customers.find((c) => c.id === ticket.customerId);
+  if (checkout.pointsRedeemed > 0 && state.settings.rewardsEnabled === false) return "Rewards are turned off.";
   if (checkout.pointsRedeemed > 0 && (!customer || customer.points < checkout.pointsRedeemed)) {
     return "Customer does not have enough points.";
   }
@@ -143,7 +145,7 @@ export function reducer(state: PosState, action: Action): PosState {
       const ticket = state.tickets.find((t) => t.id === action.ticketId)!;
       const totals = computeTotals(ticket.lines, action.checkout, state.settings);
       const serviceNet = totals.subtotalCents - totals.discountCents - totals.pointsDiscountCents;
-      const pointsEarned = ticket.customerId ? Math.floor((serviceNet / 100) * state.settings.pointsPerDollar) : 0;
+      const pointsEarned = ticket.customerId ? earnedPoints(state.settings, serviceNet) : 0;
 
       const turnCredits: Record<string, number> = {};
       for (const [staffId, sales] of Object.entries(salesByStaff(ticket.lines))) {

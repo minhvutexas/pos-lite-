@@ -34,6 +34,8 @@ export function demoState(): PosState {
       address: "123 Main St, Houston, TX 77036",
       phone: "(555) 123-4567",
       taxRatePct: 0,
+      rewardsEnabled: true,
+      pointsPerVisit: 0,
       pointsPerDollar: 1,
       pointValueCents: 5,
       halfTurnBelowCents: 2000,

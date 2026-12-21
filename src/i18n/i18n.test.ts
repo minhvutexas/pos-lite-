@@ -37,7 +37,7 @@ const INDIRECT = [
   "Customer limit saved.", "Gift cards turned on. The salon sees them the next time a screen loads.", "Gift cards turned off.",
   // errors shown to people
   "Ticket is not open.", "Add at least one service.", "Assign a technician to every service.",
-  "Customer does not have enough points.", "Payments must equal the total.",
+  "Customer does not have enough points.", "Rewards are turned off.", "Payments must equal the total.",
   "Wrong salon ID, username or password.", "Enter your salon's name.", "Enter your name.",
   "The password needs at least 8 characters.", "The manager PIN must be 4–8 digits.",
   "Wrong username or password.", "Too many wrong tries. Wait 15 minutes, then try again.",

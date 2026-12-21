@@ -98,7 +98,7 @@ export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onCl
               </div>
             </div>
 
-            {customer && (
+            {customer && state.settings.rewardsEnabled && (
               <div className="field-row">
                 <label>{t("Points")} <span className="muted small">{t("({n} available, {value}/pt)", { n: customer.points, value: fmt(state.settings.pointValueCents) })}</span></label>
                 <input type="number" min={0} max={maxPoints} value={points || ""} placeholder="0"

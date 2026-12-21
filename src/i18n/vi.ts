@@ -96,6 +96,8 @@ export const VI: Record<string, string> = {
   busy: "đang bận",
   "Minus half turn": "Bớt nửa turn",
   "Plus half turn": "Thêm nửa turn",
+  "Minus one turn": "Bớt 1 turn",
+  "Plus one turn": "Thêm 1 turn",
   Out: "Ra ca",
   "Clock in": "Vào ca",
   "Tap a technician to add services for them. Next free tech is chosen automatically.":
@@ -132,6 +134,7 @@ export const VI: Record<string, string> = {
   "Add at least one service.": "Thêm ít nhất một dịch vụ.",
   "Assign a technician to every service.": "Chọn thợ cho tất cả dịch vụ.",
   "Customer does not have enough points.": "Khách không đủ điểm.",
+  "Rewards are turned off.": "Điểm thưởng đang tắt.",
   "Payments must equal the total.": "Số tiền trả phải bằng tổng cộng.",
 
   // --- Receipt ----------------------------------------------------------------------------
@@ -184,6 +187,13 @@ export const VI: Record<string, string> = {
   "{name} already uses this phone number.": "Số điện thoại này đã có khách {name} dùng.",
   "Birthday must be month and day, e.g. 07-24.": "Sinh nhật phải là tháng-ngày, vd: 07-24.",
   "Recent visits": "Các lần đến gần đây",
+  "Filter by birthday": "Lọc theo sinh nhật",
+  "All birthdays": "Tất cả sinh nhật",
+  "Birthday in the next 7 days": "Sinh nhật trong 7 ngày tới",
+  "Birthday in the next 30 days": "Sinh nhật trong 30 ngày tới",
+  "Birthday in…": "Sinh nhật trong tháng…",
+  "No customers match.": "Không có khách nào phù hợp.",
+  "Show all customers": "Hiện tất cả khách",
 
   // --- Gift cards -------------------------------------------------------------------------
   "Enter a code and an amount.": "Nhập mã thẻ và số tiền.",
@@ -250,6 +260,12 @@ export const VI: Record<string, string> = {
   "Sales tax on services (%)": "Thuế bán hàng trên dịch vụ (%)",
   "Half turn when tech's ticket is under ($)": "Tính nửa turn khi phiếu của thợ dưới ($)",
   "Reward points per $1 spent": "Điểm thưởng cho mỗi $1",
+  Rewards: "Điểm thưởng",
+  "Customers earn reward points": "Khách được tích điểm thưởng",
+  "Points per visit": "Điểm mỗi lần đến",
+  "Example: a {amount} visit earns {n} points.": "Ví dụ: lần đến {amount} được {n} điểm.",
+  "Rewards are off: no points are earned or used, and points are hidden at check-in, checkout and in the customer list. Customers keep the points they have.":
+    "Điểm thưởng đang tắt: khách không tích hay dùng điểm, và điểm được ẩn khi check-in, tính tiền và trong danh sách khách. Khách vẫn giữ số điểm đã có.",
   "Value of 1 point (cents)": "Giá trị 1 điểm (cent)",
   "Manager PIN (4–8 digits)": "Mã PIN quản lý (4–8 số)",
   "Receipt footer": "Dòng cuối hóa đơn",
@@ -590,4 +606,24 @@ export const VI: Record<string, string> = {
   "Gift cards turned on. The salon sees them the next time a screen loads.": "Đã mở thẻ quà tặng. Tiệm sẽ thấy khi tải lại màn hình.",
   "Gift cards turned off.": "Đã tắt thẻ quà tặng.",
   "Gift cards are turned off for this salon.": "Thẻ quà tặng đang tắt cho tiệm này.",
+
+  // --- Customer feedback on the introduction page ---
+  "How was your experience?": "Bạn thấy dịch vụ thế nào?",
+  "Already using POS UniJV at your salon? Tap a button below to let us know.": "Tiệm bạn đang dùng POS UniJV? Bấm một nút bên dưới để cho chúng tôi biết.",
+  Satisfied: "Hài lòng",
+  "Not satisfied": "Chưa hài lòng",
+  "Leave us a Google review": "Đánh giá chúng tôi trên Google",
+  "Tell us what you like": "Cho chúng tôi biết bạn thích gì",
+  "We're sorry to hear that": "Rất tiếc vì điều đó",
+  "Please rate your experience and tell us what went wrong. This goes straight to our management team.": "Vui lòng chấm điểm và cho chúng tôi biết điều gì chưa tốt. Ý kiến này được gửi thẳng đến ban quản lý.",
+  "Star rating": "Chấm sao",
+  "1 star": "1 sao",
+  "{n} stars": "{n} sao",
+  "Tapping a star opens an email to our team. Add what we can do better, then send it.": "Bấm vào một ngôi sao để mở email gửi đến chúng tôi. Ghi điều chúng tôi cần làm tốt hơn rồi bấm gửi.",
+  "POS UniJV: happy customer": "POS UniJV: khách hàng hài lòng",
+  "What do you like about POS UniJV?": "Bạn thích điều gì ở POS UniJV?",
+  "POS UniJV feedback: {n} of 5 stars": "Góp ý POS UniJV: {n}/5 sao",
+  "Rating: {n} of 5 stars": "Chấm điểm: {n}/5 sao",
+  "Salon:": "Tiệm:",
+  "What can we do better?": "Chúng tôi cần làm gì tốt hơn?",
 };
