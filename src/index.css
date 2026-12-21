@@ -81,6 +81,7 @@ select.warn { border-color: var(--warn); background: #fffbeb; }
 .neg { color: var(--danger); }
 .empty { color: var(--muted); text-align: center; padding: 1.5rem 0.5rem; }
 .empty.big { display: grid; place-items: center; gap: 1rem; height: 100%; align-content: center; }
+.empty a { color: var(--accent); font-weight: 600; }
 
 .badge {
   display: inline-grid; place-items: center; min-width: 1.5rem; height: 1.5rem; padding: 0 0.4rem;

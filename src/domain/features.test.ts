@@ -4,7 +4,7 @@ import { formatBirthday, percentOf, validBirthday } from "./money";
 import { charsPerLine, layoutLines, receiptDoc, testPageDoc } from "./printDoc";
 import { findCustomerByPhone, findGiftCard, reducer, validatePayment, type Action } from "./reducer";
 import { dailyReport, reportToCsv } from "./report";
-import { normalizeState, seedState } from "./seed";
+import { normalizeState, demoState } from "./seed";
 import { computeTotals } from "./ticket";
 import type { PosState } from "./types";
 
@@ -13,7 +13,7 @@ const run = (s: PosState, ...actions: Action[]) => actions.reduce(reducer, s);
 
 function stateWithTicket() {
   return run(
-    seedState(),
+    demoState(),
     { type: "clockIn", at: "2026-10-17T09:00:00", staffId: "t-anna" },
     { type: "clockIn", at: "2026-10-17T09:05:00", staffId: "t-kim" },
     {
@@ -54,7 +54,7 @@ describe("check-in", () => {
   });
 
   it("checks in with no services picked", () => {
-    const s = reducer(seedState(), { type: "checkIn", at: AT, ticketId: "T1", customer: null, walkInName: "  ", serviceIds: [], lineIds: [] });
+    const s = reducer(demoState(), { type: "checkIn", at: AT, ticketId: "T1", customer: null, walkInName: "  ", serviceIds: [], lineIds: [] });
     expect(s.tickets[0]).toMatchObject({ customerName: "Walk-in", lines: [] });
   });
 
@@ -71,7 +71,7 @@ describe("check-in", () => {
 
 describe("register", () => {
   it("edits a ticket: add, reprice, reassign, remove, delete", () => {
-    let s = run(seedState(), { type: "newTicket", at: AT, ticketId: "T1" },
+    let s = run(demoState(), { type: "newTicket", at: AT, ticketId: "T1" },
       { type: "addLine", ticketId: "T1", lineId: "L1", serviceId: "s-acfull", staffId: "t-anna" },
       { type: "addLine", ticketId: "T1", lineId: "L2", serviceId: "s-design", staffId: null },
       { type: "updateLine", ticketId: "T1", lineId: "L1", priceCents: 4500 },
@@ -88,7 +88,7 @@ describe("register", () => {
   });
 
   it("clocks techs in and out and adjusts turns by half", () => {
-    let s = run(seedState(), { type: "clockIn", at: AT, staffId: "t-anna" }, { type: "clockIn", at: AT, staffId: "t-anna" });
+    let s = run(demoState(), { type: "clockIn", at: AT, staffId: "t-anna" }, { type: "clockIn", at: AT, staffId: "t-anna" });
     expect(s.turns).toHaveLength(1);
     s = run(s, { type: "adjustTurn", staffId: "t-anna", delta: 0.5 }, { type: "adjustTurn", staffId: "t-anna", delta: -1 });
     expect(s.turns[0].turns).toBe(0);
@@ -110,7 +110,7 @@ describe("register", () => {
 
 describe("gift cards, settings, data", () => {
   it("sells, reloads and ignores zero amounts", () => {
-    let s = run(seedState(),
+    let s = run(demoState(),
       { type: "sellGiftCard", at: AT, code: "gcabc", amountCents: 2500, method: "cash", customerName: "Lan" },
       { type: "sellGiftCard", at: AT, code: "GCABC", amountCents: 1000, method: "card", customerName: "" },
     );
@@ -123,7 +123,7 @@ describe("gift cards, settings, data", () => {
   });
 
   it("adds and edits services and technicians", () => {
-    let s = run(seedState(),
+    let s = run(demoState(),
       { type: "upsertService", service: { id: "s-new", name: "Paraffin", category: "Add-ons", priceCents: 800, durationMin: 10 } },
       { type: "upsertStaff", staff: { id: "t-new", name: "Hoa", color: "#000", commissionPct: 50, active: true } },
     );
@@ -132,16 +132,16 @@ describe("gift cards, settings, data", () => {
     expect(s.staff.at(-1)?.name).toBe("Hoa");
     s = reducer(s, { type: "updateSettings", settings: { taxRatePct: 8.25 } });
     expect(s.settings.taxRatePct).toBe(8.25);
-    expect(s.settings.salonName).toBe(seedState().settings.salonName);
+    expect(s.settings.salonName).toBe(demoState().settings.salonName);
   });
 
   it("upgrades data saved before the printer settings existed", () => {
-    const old = seedState();
+    const old = demoState();
     const oldSettings: Partial<PosState["settings"]> = { ...old.settings };
     delete oldSettings.printer;
     const s = normalizeState({ ...old, settings: oldSettings as PosState["settings"] });
-    expect(s.settings.printer).toEqual(seedState().settings.printer);
-    expect(normalizeState({ tickets: [] }).services.length).toBeGreaterThan(0);
+    expect(s.settings.printer).toEqual(demoState().settings.printer);
+    expect(normalizeState({ tickets: [] })).toMatchObject({ services: [], staff: [] });
   });
 
   it("escapes commas and quotes in the CSV export", () => {
@@ -185,7 +185,7 @@ describe("receipt layout", () => {
     const lines = layoutLines([{ kind: "pair", left: "Deluxe Spa Pedicure With Hot Stones And Extra Massage", right: "$65.00" }], 32);
     expect(lines.length).toBeGreaterThan(1);
     expect(lines.at(-1)!.text.endsWith("$65.00")).toBe(true);
-    const test = layoutLines(testPageDoc(seedState().settings), 48).map((l) => l.text).join("\n");
+    const test = layoutLines(testPageDoc(demoState().settings), 48).map((l) => l.text).join("\n");
     expect(test).toContain("PRINTER TEST");
     expect(test).toContain("80mm, 48 chars");
   });

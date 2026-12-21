@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { testPageDoc } from "../src/domain/printDoc";
-import { seedState } from "../src/domain/seed";
+import { demoState } from "../src/domain/seed";
 import type { PrinterSettings } from "../src/domain/types";
 import { Auth } from "./auth";
 import { clientIp, createApi } from "./plugin";
@@ -70,9 +70,9 @@ describe("shared state on the server", () => {
 
   it("takes a device's old data only while the server is empty", () => {
     const s = new SharedState(dir);
-    const old = { ...seedState(), customers: [{ id: "C1", name: "Mai", phone: "7135550101", points: 5, visits: 1, totalSpentCents: 0, createdAt: AT }] };
+    const old = { ...demoState(), customers: [{ id: "C1", name: "Mai", phone: "7135550101", points: 5, visits: 1, totalSpentCents: 0, createdAt: AT }] };
     expect(s.importInitial("imp1", old)).toBe(true);
-    expect(s.importInitial("imp2", seedState())).toBe(false);
+    expect(s.importInitial("imp2", demoState())).toBe(false);
     expect(s.snapshot().state.customers).toHaveLength(1);
   });
 
@@ -100,7 +100,7 @@ describe("receipt printer connector", () => {
   it("sends a test page to a network printer", async () => {
     const p = await fakePrinter();
     try {
-      await sendToNetworkPrinter(printer(p.port), encodeEscPos(testPageDoc(seedState().settings), 80), { policy: localPolicy(p.port) });
+      await sendToNetworkPrinter(printer(p.port), encodeEscPos(testPageDoc(demoState().settings), 80), { policy: localPolicy(p.port) });
       expect((await p.received).toString("latin1")).toContain("PRINTER TEST");
     } finally {
       p.close();
@@ -237,7 +237,7 @@ describe("HTTP API", () => {
     const p = await fakePrinter();
     policy.ports.push(p.port);
     try {
-      const ok = await post("/api/printer/print", { printer: printer(p.port), doc: testPageDoc(seedState().settings) });
+      const ok = await post("/api/printer/print", { printer: printer(p.port), doc: testPageDoc(demoState().settings) });
       expect(ok.status).toBe(200);
       expect((await p.received).toString("latin1")).toContain("receipt printer is ready");
       const check = await post("/api/printer/check", { printer: { ...printer(p.port), host: "" } });
@@ -409,7 +409,7 @@ describe("visitor address for the wrong-password limit", () => {
 
 describe("moving the manager PIN out of the shared data", () => {
   it("takes the PIN from data saved by the old version, then removes it there", () => {
-    const old = { version: 3, state: { ...seedState(), settings: { ...seedState().settings, managerPin: "2580" } }, recentOps: [] };
+    const old = { version: 3, state: { ...demoState(), settings: { ...demoState().settings, managerPin: "2580" } }, recentOps: [] };
     fs.writeFileSync(path.join(dir, "pos-state.json"), JSON.stringify(old));
     const store = new SharedState(dir);
     expect(store.legacyPin).toBe("2580");

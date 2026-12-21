@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseMoney } from "./money";
 import { reducer, validatePayment, type Action } from "./reducer";
 import { dailyReport, reportToCsv } from "./report";
-import { seedState } from "./seed";
+import { demoState } from "./seed";
 import { applyTender, changeDue, computeTotals } from "./ticket";
 import { turnCredit, turnOrder } from "./turns";
 import type { PosState } from "./types";
@@ -12,7 +12,7 @@ const run = (s: PosState, ...actions: Action[]) => actions.reduce(reducer, s);
 
 function stateWithTicket() {
   return run(
-    seedState(),
+    demoState(),
     { type: "clockIn", at: "2026-10-17T09:00:00", staffId: "t-anna" },
     { type: "clockIn", at: "2026-10-17T09:05:00", staffId: "t-kim" },
     {
@@ -77,7 +77,7 @@ describe("checkout flow", () => {
   });
 
   it("checks in a walk-in without creating a customer", () => {
-    const s = reducer(seedState(), {
+    const s = reducer(demoState(), {
       type: "checkIn", at: AT, ticketId: "W1", customer: null, walkInName: "Jen", serviceIds: ["s-ped"], lineIds: ["L1"],
     });
     expect(s.customers).toHaveLength(0);

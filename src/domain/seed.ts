@@ -18,7 +18,16 @@ const svc = (id: string, category: string, name: string, price: number, duration
   id, category, name, priceCents: price * 100, durationMin,
 });
 
+/**
+ * How a new salon (or an erased one) starts: settings only, no services or technicians.
+ * The salon adds its own in Settings.
+ */
 export function seedState(): PosState {
+  return { ...demoState(), services: [], staff: [] };
+}
+
+/** A filled-in nail salon, for tests and demos. */
+export function demoState(): PosState {
   return {
     settings: {
       salonName: "POS UniJV Nail Spa",
