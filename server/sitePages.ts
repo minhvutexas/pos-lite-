@@ -18,11 +18,13 @@ export type Contact = { email: string; phone: string; reviewUrl?: string };
  * Contact shown on the introduction page. Change with POS_CONTACT_EMAIL / POS_CONTACT_PHONE,
  * and set POS_REVIEW_URL to your Google "Get review link" address.
  */
+export const DEFAULT_REVIEW_URL = "https://g.page/r/CS5usO7Cnoh-EAI/review";
+
 export function contactFromEnv(env: NodeJS.ProcessEnv = process.env): Contact {
   return {
     email: env.POS_CONTACT_EMAIL || "jimmyvu@unijv.com",
     phone: env.POS_CONTACT_PHONE || "(346) 672-9523",
-    reviewUrl: env.POS_REVIEW_URL || "",
+    reviewUrl: env.POS_REVIEW_URL || DEFAULT_REVIEW_URL,
   };
 }
 
@@ -190,6 +192,7 @@ const LANDING_CSS = `
   .rv-panel h3 { font-size: 1.1rem; }
   .rv-panel p { margin: 0 0 14px; color: var(--muted); font-size: 0.9rem; }
   .rv-panel p.hint { margin: 12px 0 0; font-size: 0.82rem; }
+  .rv-note { margin: 24px auto 0; max-width: 640px; color: var(--muted); font-size: 0.9rem; }
   /* Reversed so hovering a star also lights the stars before it. */
   .stars { display: flex; flex-direction: row-reverse; justify-content: center; gap: 4px; }
   .stars a { font-size: 2.2rem; line-height: 1; color: #d9dce1; text-decoration: none; padding: 2px 4px; border-radius: 6px; transition: color 0.1s ease, transform 0.1s ease; }
@@ -272,6 +275,7 @@ function reviewSection(contact: Contact, t: (text: string, vars?: Vars) => strin
         </div>
       </details>
     </div>
+    <p class="rv-note"><span aria-hidden="true">💡</span> ${t("This feature can save you a bad review.")}</p>
   </div>
 </section>`;
 }

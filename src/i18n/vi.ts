@@ -626,4 +626,5 @@ export const VI: Record<string, string> = {
   "Rating: {n} of 5 stars": "Chấm điểm: {n}/5 sao",
   "Salon:": "Tiệm:",
   "What can we do better?": "Chúng tôi cần làm gì tốt hơn?",
+  "This feature can save you a bad review.": "Tính năng này có thể giúp bạn tránh một đánh giá xấu.",
 };
