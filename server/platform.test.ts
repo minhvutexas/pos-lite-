@@ -293,3 +293,109 @@ describe("a server used before sign-ups", () => {
     expect(salons.list()).toEqual([]);
   });
 });
+
+describe("plans set by the site owner", () => {
+  const action = (cookie: string, act: unknown, opId = `op-${Math.random()}`) =>
+    fetch(`${base}/api/action`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie },
+      body: JSON.stringify({ opId, action: act }),
+    });
+  const customer = (i: number) => ({
+    id: `C${i}`, name: `Client ${i}`, phone: `713555${String(i).padStart(4, "0")}`, points: 0, visits: 0, totalSpentCents: 0, createdAt: "2026-12-21T10:00:00Z",
+  });
+  const approvedSalon = async () => {
+    await start();
+    await form("/signup", SALON);
+    salons.setStatus("00001", "active");
+    return cookiesOf(await signIn("00001", "lan", "nails-pass-1"));
+  };
+
+  it("keeps gift cards off until the owner turns them on", async () => {
+    const cookie = await approvedSalon();
+    expect(await (await get("/api/plan", cookie)).json()).toEqual({
+      giftCards: false, customerLimit: 100, contact: { email: "hello@example.com", phone: "(555) 000-0000" },
+    });
+    const sell = { type: "sellGiftCard", at: "2026-12-21T10:00:00Z", code: "GC1", amountCents: 5000, method: "cash", customerName: "" };
+    const refused = await action(cookie, sell);
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ code: "plan" });
+    expect((await stateOf(cookie)).giftCards).toEqual([]);
+
+    const owner = await ownerCookie();
+    const on = await form("/admin/salon/giftcards", { id: "00001", on: "1" }, owner);
+    expect(on.headers.get("location")).toBe("/admin/salon?id=00001&done=giftcards-on");
+    expect(await (await get(on.headers.get("location")!, owner)).text()).toContain("Gift cards turned on");
+    expect((await action(cookie, sell)).status).toBe(200);
+    expect((await stateOf(cookie)).giftCards).toHaveLength(1);
+    // Saved with the salon, so it survives a restart.
+    expect(new Salons(dir).get("00001")).toMatchObject({ giftCards: true });
+    // Only the owner can change it.
+    await form("/admin/salon/giftcards", { id: "00001", on: "0" }, cookie);
+    expect(salons.get("00001")!.giftCards).toBe(true);
+  });
+
+  it("stops at 100 customers until the owner raises the limit", async () => {
+    const cookie = await approvedSalon();
+    const { store } = salons.open("00001");
+    for (let i = 1; i <= 99; i++) store.apply(`seed-${i}`, { type: "upsertCustomer", customer: customer(i) });
+    expect((await action(cookie, { type: "upsertCustomer", customer: customer(100) })).status).toBe(200);
+    expect((await stateOf(cookie)).customers).toHaveLength(100);
+
+    // The 101st is refused; editing an existing customer still works.
+    const refused = await action(cookie, { type: "upsertCustomer", customer: customer(101) });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toContain("limit of 100 customers");
+    expect((await action(cookie, { type: "upsertCustomer", customer: { ...customer(5), name: "Renamed" } })).status).toBe(200);
+    // A new client at the kiosk still gets a ticket, as a walk-in with their name.
+    const checkIn = { type: "checkIn", at: "2026-12-21T10:00:00Z", ticketId: "T1", customer: customer(102), serviceIds: [], lineIds: [] };
+    expect((await action(cookie, checkIn)).status).toBe(200);
+    let state = await stateOf(cookie);
+    expect(state.customers).toHaveLength(100);
+    expect(state.tickets.at(-1)).toMatchObject({ id: "T1", customerId: null, customerName: "Client 102" });
+
+    const owner = await ownerCookie();
+    const admin = await (await get("/admin", owner)).text();
+    expect(admin).toContain("100 / 100 customers");
+    expect(admin).toContain('href="/admin/salon?id=00001"');
+    expect((await form("/admin/salon/plan", { id: "00001", customerLimit: "250" }, owner)).status).toBe(400);
+    const raised = await form("/admin/salon/plan", { id: "00001", customerLimit: "1000" }, owner);
+    expect(raised.headers.get("location")).toBe("/admin/salon?id=00001&done=limit");
+    expect(await (await get("/admin/salon?id=00001", owner)).text()).toContain("100 / 1,000 customers");
+    expect((await action(cookie, { type: "upsertCustomer", customer: customer(101) })).status).toBe(200);
+    state = await stateOf(cookie);
+    expect(state.customers).toHaveLength(101);
+  });
+
+  it("lets the owner reset a salon user's password", async () => {
+    const cookie = await approvedSalon();
+    const owner = await ownerCookie();
+    const page = await (await get("/admin/salon?id=00001", owner)).text();
+    expect(page).toContain("Reset a password");
+    expect(page).toContain('name="username" value="lan"');
+
+    // Too short is refused and nothing changes.
+    let res = await form("/admin/salon/password", { id: "00001", username: "lan", password: "short" }, owner);
+    expect(res.status).toBe(400);
+    expect((await signIn("00001", "lan", "nails-pass-1")).status).toBe(303);
+
+    res = await form("/admin/salon/password", { id: "00001", username: "lan", password: "brand-new-pass" }, owner);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("brand-new-pass");
+    // Signed out everywhere; only the new password works.
+    expect((await get("/api/state", cookie)).status).toBe(401);
+    expect((await signIn("00001", "lan", "nails-pass-1")).status).toBe(401);
+    expect((await signIn("00001", "lan", "brand-new-pass")).status).toBe(303);
+
+    // Left empty, a password is made and shown once.
+    res = await form("/admin/salon/password", { id: "00001", username: "lan", password: "" }, owner);
+    const made = /class="new-pass">([^<]+)</.exec(await res.text())?.[1];
+    expect(made?.length).toBeGreaterThanOrEqual(8);
+    expect((await signIn("00001", "lan", made!)).status).toBe(303);
+
+    // Not without the owner's sign-in.
+    res = await form("/admin/salon/password", { id: "00001", username: "lan", password: "hacker-pass-1" });
+    expect(res.headers.get("location")).toBe("/admin");
+    expect((await signIn("00001", "lan", "hacker-pass-1")).status).toBe(401);
+  });
+});

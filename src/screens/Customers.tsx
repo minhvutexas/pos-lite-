@@ -4,11 +4,16 @@ import type { Customer } from "../domain/types";
 import { newId, nowIso, useStore } from "../state/store";
 import { locale, t } from "../i18n/lang";
 import { Modal } from "../ui/common";
+import { atCustomerLimit } from "../domain/plan";
+import { usePlan } from "../state/plan";
+import { CustomerLimitNotice } from "../ui/PlanNotice";
 
 export function Customers() {
   const { state } = useStore();
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Customer | null>(null);
+  const plan = usePlan();
+  const full = !!plan && atCustomerLimit(state, plan);
   const digits = normalizePhone(q);
   const list = state.customers
     .filter((c) => !q || c.name.toLowerCase().includes(q.toLowerCase()) || (digits && normalizePhone(c.phone).includes(digits)))
@@ -21,11 +26,12 @@ export function Customers() {
         <h1>{t("Customers")} <span className="badge">{state.customers.length}</span></h1>
         <div className="row">
           <input className="search" placeholder={t("Search name or phone")} value={q} onChange={(e) => setQ(e.target.value)} />
-          <button className="btn primary" onClick={() => setEditing({ id: newId("C"), name: "", phone: "", points: 0, visits: 0, totalSpentCents: 0, createdAt: nowIso() })}>
+          <button className="btn primary" disabled={full} onClick={() => setEditing({ id: newId("C"), name: "", phone: "", points: 0, visits: 0, totalSpentCents: 0, createdAt: nowIso() })}>
             {t("+ Add customer")}
           </button>
         </div>
       </div>
+      <CustomerLimitNotice plan={plan} count={state.customers.length} />
       <table className="data">
         <thead>
           <tr><th>{t("Name")}</th><th>{t("Phone")}</th><th>{t("Birthday")}</th><th className="num">{t("Visits")}</th><th className="num">{t("Spent")}</th><th className="num">{t("Points")}</th><th /></tr>

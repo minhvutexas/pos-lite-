@@ -34,6 +34,7 @@ const INDIRECT = [
   "Salon turned on. Let the owner know they can sign in.", "No new sign-ups.", "No salons yet.",
   "Reloaded {code} for {amount} ({method}).", "Sold {code} for {amount} ({method}).",
   "Open POS UniJV on a tablet or computer",
+  "Customer limit saved.", "Gift cards turned on. The salon sees them the next time a screen loads.", "Gift cards turned off.",
   // errors shown to people
   "Ticket is not open.", "Add at least one service.", "Assign a technician to every service.",
   "Customer does not have enough points.", "Payments must equal the total.",

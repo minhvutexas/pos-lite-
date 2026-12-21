@@ -3,6 +3,7 @@ import { centsToInput, fmt, parseMoney, percentOf } from "../domain/money";
 import { findGiftCard, validatePayment } from "../domain/reducer";
 import { applyTender, changeDue, computeTotals, paidSoFar, salesByStaff } from "../domain/ticket";
 import type { Payment, PaymentMethod } from "../domain/types";
+import { usePlan } from "../state/plan";
 import { nowIso, useStore } from "../state/store";
 import { customerLabel, t } from "../i18n/lang";
 import { Keypad, Modal } from "../ui/common";
@@ -12,6 +13,7 @@ const methodLabel = (m: PaymentMethod) => t(METHOD_LABEL[m]);
 
 export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onClose: () => void; onPaid: () => void }) {
   const { state, dispatch } = useStore();
+  const plan = usePlan();
   const ticket = state.tickets.find((t) => t.id === ticketId)!;
   const customer = state.customers.find((c) => c.id === ticket.customerId);
   const sales = salesByStaff(ticket.lines);
@@ -136,7 +138,7 @@ export function Checkout({ ticketId, onClose, onPaid }: { ticketId: string; onCl
 
         <div className="checkout-right">
           <div className="seg big">
-            {(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((m) => (
+            {(Object.keys(METHOD_LABEL) as PaymentMethod[]).filter((m) => m !== "giftcard" || plan?.giftCards).map((m) => (
               <button key={m} className={method === m ? "on" : ""} onClick={() => setMethod(m)}>{methodLabel(m)}</button>
             ))}
           </div>

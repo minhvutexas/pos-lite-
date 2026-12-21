@@ -12,6 +12,7 @@ import {
 import type { PrintPolicy } from "./printPolicy";
 import { BadActionError, SharedState } from "./sharedState";
 import { createPlatform, ownerAuth } from "./platform";
+import { checkPlan, NO_LIMITS, PlanError, type Plan } from "../src/domain/plan";
 import { Salons } from "./salons";
 import {
   addCookie, backTo, clientIp, cookieToken, html, langOf, MAX_PRINT_BODY, readBody, readJson, redirect, safeNext, send, setSessionCookie,
@@ -25,8 +26,11 @@ export { clientIp, COOKIE } from "./http";
  * Sign-in for the whole site, then the /api routes: shared data for all devices,
  * live updates, and receipt printing. Only /login and /api/health work without signing in.
  * `printPolicy` limits which printers the server may reach (see printPolicy.ts).
+ * `plan` is what the site owner allows this salon (gift cards, how many customers; see plan.ts).
  */
-export function createApi(store: SharedState, auth: Auth, printPolicy: PrintPolicy = defaultPrintPolicy()): Connect.NextHandleFunction {
+export function createApi(
+  store: SharedState, auth: Auth, printPolicy: PrintPolicy = defaultPrintPolicy(), plan: () => Plan = () => NO_LIMITS,
+): Connect.NextHandleFunction {
   const sessionMaxAge = Math.floor((30 * 86_400_000) / 1000);
   const requireManager = (who: PublicSession) => {
     if (!who.manager) throw new AuthError("Enter the manager PIN first.", 403);
@@ -141,12 +145,14 @@ export function createApi(store: SharedState, auth: Auth, printPolicy: PrintPoli
           auth.removeUser(username);
           return send(res, 200, { ok: true });
         }
+        case "GET /api/plan":
+          return send(res, 200, plan());
         case "GET /api/state":
           setSessionCookie(req, res, token!, sessionMaxAge);
           return send(res, 200, store.snapshot());
         case "POST /api/action": {
           const body = (await readJson(req)) as { opId: string; action: never };
-          return send(res, 200, store.apply(body.opId, body.action));
+          return send(res, 200, store.apply(body.opId, checkPlan(store.snapshot().state, body.action, plan())));
         }
         case "POST /api/import": {
           const body = (await readJson(req)) as { opId: string; state: never };
@@ -191,6 +197,7 @@ export function createApi(store: SharedState, auth: Auth, printPolicy: PrintPoli
       if (e instanceof AuthError) return send(res, e.status, { error: e.message });
       if (e instanceof ServerPrintingOffError) return send(res, 403, { error: e.message, code: "server_printing_off" });
       if (e instanceof PrinterNotAllowedError) return send(res, 403, { error: e.message, code: "printer_not_allowed" });
+      if (e instanceof PlanError) return send(res, 400, { error: e.message, code: "plan" });
       if (e instanceof BadActionError || e instanceof PrinterError) return send(res, 400, { error: e.message });
       console.error("[pos-unijv]", route, e);
       return send(res, 500, { error: "Server error. See the server log." });
