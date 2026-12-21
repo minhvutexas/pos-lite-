@@ -1,0 +1,512 @@
+import type { SalonRecord } from "./salons";
+
+/**
+ * The public pages around the app: the introduction (landing) page, salon sign-up, and the
+ * site owner's approval page. Plain HTML from the server, no scripts, so they load fast on any
+ * device and work with the strict Content-Security-Policy in html().
+ */
+
+export const esc = (s: string) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+export type Contact = { email: string; phone: string };
+
+/** GUESS: the same contact as giftcards.unijv.com. Change with POS_CONTACT_EMAIL / POS_CONTACT_PHONE. */
+export function contactFromEnv(env: NodeJS.ProcessEnv = process.env): Contact {
+  return { email: env.POS_CONTACT_EMAIL || "jimmyvu@unijv.com", phone: env.POS_CONTACT_PHONE || "(346) 672-9523" };
+}
+
+const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+
+export const ICON =
+  "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%2318181b%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-size=%2220%22 font-family=%22Arial%22 font-weight=%22bold%22 fill=%22white%22 text-anchor=%22middle%22%3EU%3C/text%3E%3C/svg%3E";
+
+const BASE_CSS = `
+  :root { --ink: #18181b; --ink-2: #3f3f46; --muted: #71717a; --line: #e4e4e7; --soft: #f4f4f5; --bg: #fafafa;
+    --accent: #7c3aed; --accent-soft: #f5f3ff; --ok: #15803d; --bad: #b91c1c;
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+  * { box-sizing: border-box; }
+  body { margin: 0; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px;
+    border-radius: 10px; font: inherit; font-weight: 600; font-size: 0.95rem; text-decoration: none; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .btn.primary:hover { background: #27272a; }
+  .btn:hover { border-color: #d4d4d8; }
+  .btn:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .logo { width: 32px; height: 32px; border-radius: 8px; background: var(--ink); color: #fff; display: inline-grid;
+    place-items: center; font-weight: 700; flex: none; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; }
+  label { display: block; font-size: 0.9rem; font-weight: 500; color: var(--ink-2); }
+  input { display: block; width: 100%; margin-top: 6px; font: inherit; padding: 0.6rem 0.75rem; min-height: 44px;
+    border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: #fff; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent; }
+  .hint { display: block; font-size: 0.82rem; color: var(--muted); margin-top: 6px; font-weight: 400; }
+  .error { background: #fef2f2; color: var(--bad); border: 1px solid #fecaca; border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; margin: 0 0 16px; }
+  .notice { background: var(--accent-soft); color: #4c1d95; border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; margin: 0 0 16px; }
+`;
+
+function page(title: string, body: string, extraCss = "", { index = false } = {}): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+${index ? `<meta name="description" content="A simple point-of-sale for nail salons. Tickets, turns, checkout, gift cards and reports in the browser on a PC or tablet." />` : `<meta name="robots" content="noindex" />`}
+<link rel="icon" href="${ICON}" />
+<title>${esc(title)}</title>
+<style>${BASE_CSS}${extraCss}</style>
+</head>
+<body>
+${body}
+</body>
+</html>`;
+}
+
+// --- Landing page -------------------------------------------------------------------------
+
+const LANDING_CSS = `
+  header.top { position: sticky; top: 0; z-index: 5; background: rgb(250 250 250 / 0.92); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; gap: 12px; height: 64px; }
+  header.top nav { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+  header.top nav a.link { padding: 8px 10px; border-radius: 8px; text-decoration: none; font-size: 0.92rem; color: var(--ink-2); }
+  header.top nav a.link:hover { background: var(--soft); }
+  header.top .btn { min-height: 38px; padding: 0 14px; }
+  section { padding: 72px 0; border-bottom: 1px solid var(--line); }
+  section.alt { background: #fff; }
+  h1 { font-size: clamp(2rem, 4.6vw, 3.1rem); line-height: 1.08; letter-spacing: -0.025em; margin: 0 0 18px; }
+  h2 { font-size: 1.6rem; letter-spacing: -0.015em; margin: 0 0 8px; }
+  h3 { font-size: 1rem; margin: 0 0 6px; }
+  .lead { font-size: 1.12rem; color: var(--ink-2); max-width: 34em; margin: 0 0 26px; }
+  .sub { color: var(--muted); margin: 0 0 32px; }
+  .small { font-size: 0.85rem; color: var(--muted); margin-top: 14px; }
+  .hero { display: grid; grid-template-columns: 1fr 1.08fr; gap: 48px; align-items: center; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .eyebrow { display: inline-block; font-size: 0.8rem; font-weight: 600; color: var(--accent); background: var(--accent-soft);
+    border-radius: 999px; padding: 4px 10px; margin-bottom: 16px; }
+
+  /* A drawing of the Register screen, made with HTML so it stays sharp and light. */
+  .mock { background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 18px 40px -12px rgb(24 24 27 / 0.18);
+    display: grid; grid-template-columns: 92px 1fr; overflow: hidden; font-size: 11px; min-height: 330px; }
+  .mock .side { background: #1d1a26; color: #d4d4d8; padding: 12px 8px; display: flex; flex-direction: column; gap: 4px; }
+  .mock .side b { color: #fff; font-size: 11px; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .mock .side b i { width: 18px; height: 18px; border-radius: 5px; background: var(--accent); display: inline-block; }
+  .mock .side span { padding: 5px 6px; border-radius: 6px; }
+  .mock .side span.on { background: rgb(124 58 237 / 0.35); color: #fff; }
+  .mock .body { padding: 12px; display: grid; grid-template-columns: 1fr 1fr 0.9fr; gap: 10px; background: #f4f2f8; }
+  .mock .col { display: flex; flex-direction: column; gap: 6px; }
+  .mock .col > small { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-size: 9px; }
+  .mock .tk { background: #fff; border-radius: 8px; padding: 8px; border: 1px solid #ebe7f2; }
+  .mock .tk b { display: flex; justify-content: space-between; }
+  .mock .tk p { margin: 3px 0 0; color: var(--muted); }
+  .mock .chip { display: inline-block; border-radius: 999px; padding: 1px 6px; color: #fff; font-size: 9px; margin-top: 5px; }
+  .mock .turn { display: flex; justify-content: space-between; align-items: center; background: #fff; border-radius: 8px; padding: 6px 8px; border: 1px solid #ebe7f2; }
+  .mock .turn i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  .mock .pay { margin-top: auto; background: var(--ink); color: #fff; border-radius: 8px; padding: 8px; text-align: center; font-weight: 700; }
+
+  .fit { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+  section.alt .card { background: var(--bg); }
+  .card ul { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .card li { display: flex; gap: 10px; color: var(--ink-2); }
+  .card li::before { content: "✓"; color: var(--ok); font-weight: 700; }
+  .card.no li::before { content: "–"; color: var(--muted); }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px 24px; }
+  .feat .ic { width: 36px; height: 36px; border-radius: 9px; border: 1px solid var(--line); display: grid; place-items: center;
+    margin-bottom: 12px; font-size: 17px; background: #fff; }
+  .feat p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+  .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .steps .n { width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center;
+    font-weight: 700; font-size: 0.9rem; margin-bottom: 14px; }
+  .steps p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+  .private { margin-top: 24px; display: flex; gap: 12px; align-items: flex-start; }
+  .private .ic { color: var(--ok); font-size: 18px; }
+  .faq { max-width: 720px; margin: 0 auto; display: grid; gap: 10px; }
+  .faq h2 { text-align: center; margin-bottom: 20px; }
+  details { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0 18px; }
+  summary { cursor: pointer; font-weight: 600; padding: 16px 0; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 1.2rem; line-height: 1; }
+  details[open] summary::after { content: "–"; }
+  details p { margin: 0 0 16px; color: var(--ink-2); }
+  .cta .wrap { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  .cta h2 { margin: 0 0 4px; }
+  .cta p { margin: 0; color: var(--muted); }
+  footer { padding: 28px 0 40px; font-size: 0.88rem; color: var(--muted); }
+  footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  footer a { color: var(--ink-2); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+  footer .links { display: flex; gap: 16px; }
+
+  @media (max-width: 900px) {
+    .hero { grid-template-columns: 1fr; }
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .steps, .fit { grid-template-columns: 1fr; }
+    header.top nav a.link.opt { display: none; }
+  }
+  @media (max-width: 520px) {
+    .grid { grid-template-columns: 1fr; }
+    .mock { grid-template-columns: 1fr; }
+    .mock .side { display: none; }
+    .mock .body { grid-template-columns: 1fr 1fr; }
+    .mock .col.turns { display: none; }
+    section { padding: 52px 0; }
+    header.top nav a.link { display: none; }
+  }
+`;
+
+const FEATURES: [string, string, string][] = [
+  ["🧾", "Tickets on one screen", "See who is waiting and who is in service. Add services, pick the technician and change a price in a tap."],
+  ["🔁", "Fair turn list", "Clock techs in and out. The next turn goes to whoever has the fewest, with half turns for small tickets."],
+  ["💳", "Fast checkout", "Discounts, a tip for each tech, and split payments across cash, card and gift card. Change is worked out for you."],
+  ["📲", "Check-in kiosk", "Put a tablet at the door. Customers type their phone number and pick services, and the ticket shows up at the front desk."],
+  ["👥", "Customers and points", "Look up by phone. See visits, total spent, birthday and notes. Customers earn points to redeem at checkout."],
+  ["🎁", "Gift cards", "Sell, reload and check balances, then redeem them at checkout."],
+  ["📊", "Daily reports", "Sales, tips, payment types, cash in the drawer, and commission and payout for every technician. Export to Excel."],
+  ["🖨️", "Receipts", "Print to the receipt printer at the front desk or from the browser, and turn on auto-print after each sale."],
+];
+
+export function landingPage({ signupOpen, contact }: { signupOpen: boolean; contact: Contact }): string {
+  const signUp = signupOpen
+    ? `<a class="btn primary" href="/signup">Sign up free <span aria-hidden="true">→</span></a>`
+    : `<a class="btn primary" href="mailto:${esc(contact.email)}">Contact us</a>`;
+  const body = `
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
+    <nav aria-label="Main">
+      <a class="link opt" href="#features">Features</a>
+      <a class="link opt" href="#how">How it works</a>
+      <a class="link opt" href="#faq">Questions</a>
+      <a class="link" href="/login">Sign in</a>
+      ${signupOpen ? `<a class="btn primary" href="/signup">Sign up free</a>` : ""}
+    </nav>
+  </div>
+</header>
+
+<main>
+<section>
+  <div class="wrap hero">
+    <div>
+      <span class="eyebrow">For nail salons</span>
+      <h1>The front desk for your nail salon, in a browser</h1>
+      <p class="lead">Check customers in, give out turns fairly, check out with tips and split payments, and see the day's numbers. It runs on the PC or tablet you already have.</p>
+      <div class="actions">${signUp}<a class="btn" href="/login">Sign in</a></div>
+      <p class="small">Nothing to install and no new machine to buy. Works on a computer or tablet.</p>
+    </div>
+    <div class="mock" role="img" aria-label="The Register screen: waiting tickets, tickets in service, and the turn list">
+      <div class="side">
+        <b><i></i>POS UniJV</b>
+        <span class="on">🧾 Register</span><span>📲 Check-in</span><span>👥 Customers</span><span>🎁 Gift cards</span><span>📊 Reports</span><span>⚙️ Settings</span>
+      </div>
+      <div class="body">
+        <div class="col">
+          <small>Waiting · 2</small>
+          <div class="tk"><b>#14 Jenny <span>$45</span></b><p>Deluxe Pedicure</p><span class="chip" style="background:#7c3aed">Kim</span></div>
+          <div class="tk"><b>#15 Walk-in <span>$35</span></b><p>Gel Manicure</p><span class="chip" style="background:#0891b2">Linh</span></div>
+        </div>
+        <div class="col">
+          <small>In service · 2</small>
+          <div class="tk"><b>#12 Maria <span>$85</span></b><p>Acrylic Full Set, Design</p><span class="chip" style="background:#e11d48">Anna</span></div>
+          <div class="tk"><b>#13 Lisa <span>$30</span></b><p>Classic Pedicure</p><span class="chip" style="background:#ea580c">Tony</span></div>
+          <div class="pay">Check out #12 · $85.00</div>
+        </div>
+        <div class="col turns">
+          <small>Turns</small>
+          <div class="turn"><span><i style="background:#16a34a"></i>Vy</span><b>1</b></div>
+          <div class="turn"><span><i style="background:#0891b2"></i>Linh</span><b>1½</b></div>
+          <div class="turn"><span><i style="background:#7c3aed"></i>Kim</span><b>2</b></div>
+          <div class="turn"><span><i style="background:#e11d48"></i>Anna</span><b>2</b></div>
+          <div class="turn"><span><i style="background:#ea580c"></i>Tony</span><b>3</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <h2>Is it right for your salon?</h2>
+    <p class="sub">POS UniJV is made for small and mid-size nail salons that want something simple.</p>
+    <div class="fit">
+      <div class="card">
+        <h3>A good fit if your salon</h3>
+        <ul>
+          <li>Keeps turns on paper or a whiteboard today</li>
+          <li>Wants tickets, tips and commission in one place</li>
+          <li>Has a PC or tablet at the front desk</li>
+          <li>Wants a check-in tablet at the door</li>
+        </ul>
+      </div>
+      <div class="card no">
+        <h3>Maybe not yet if you need</h3>
+        <ul>
+          <li>Online booking for customers</li>
+          <li>Card payments taken inside the app (use your card terminal as usual)</li>
+          <li>To run it on a phone (it is made for bigger screens)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <h2>Everything the front desk needs</h2>
+    <p class="sub">One screen for the whole day, from check-in to the closing report.</p>
+    <div class="grid">
+      ${FEATURES.map(([ic, t, d]) => `<div class="feat"><div class="ic" aria-hidden="true">${ic}</div><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join("\n      ")}
+    </div>
+    <div class="card private">
+      <span class="ic" aria-hidden="true">🔒</span>
+      <div><h3>Your salon's data stays yours</h3><p style="margin:0;color:var(--muted)">Each salon gets its own private space with its own accounts. Reports and settings also need your manager PIN.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="how" class="alt">
+  <div class="wrap">
+    <h2>Start in 3 steps</h2>
+    <p class="sub">Most salons are ready the same day.</p>
+    <div class="steps">
+      <div class="card"><div class="n">1</div><h3>Sign up</h3><p>Enter your salon's name, a salon ID, your contact details, a username and a password.</p></div>
+      <div class="card"><div class="n">2</div><h3>We turn it on</h3><p>We check every new salon and switch it on, usually within one business day.</p></div>
+      <div class="card"><div class="n">3</div><h3>Set up and go</h3><p>Sign in with your salon ID, add your services and technicians in Settings, and start your first ticket.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap faq">
+    <h2>Questions</h2>
+    <details><summary>Do I need to install anything?</summary><p>No. Open the address in Chrome, Edge or Safari on the front-desk computer or a tablet and sign in. You can add it to the home screen of a tablet.</p></details>
+    <details><summary>Can I use it on my phone?</summary><p>No. The register needs a bigger screen, so it works on a computer or a tablet (iPad, Android tablet, Windows tablet).</p></details>
+    <details><summary>Why do I have to wait after signing up?</summary><p>We look at every new salon before switching it on, to keep the service safe for everyone. We will contact you at the email you give us.</p></details>
+    <details><summary>Can several devices use it at once?</summary><p>Yes. The front desk, a second register and the check-in tablet all see the same tickets as they change.</p></details>
+    <details><summary>Does it work with my receipt printer?</summary><p>Yes. Receipts print from the browser's print dialog to any printer the computer can use, and can print on their own after each sale.</p></details>
+    <details><summary>Who can see my salon's data?</summary><p>Only accounts you create for your salon. Every salon has its own separate data and sign-in, and reports and settings need your manager PIN.</p></details>
+    <details><summary>Can I move my customers over?</summary><p>Contact us and we will help you bring your customer list over.</p></details>
+  </div>
+</section>
+
+<section class="cta alt">
+  <div class="wrap">
+    <div><h2>Try it in your salon</h2><p>${signupOpen ? "Sign up in a few minutes. No credit card needed." : "Contact us to get your salon set up."}</p></div>
+    ${signUp}
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>Questions? <a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a> · <a href="${telHref(contact.phone)}">${esc(contact.phone)}</a></div>
+    <div class="links"><a href="https://giftcards.unijv.com/">Gift Card POS</a><a href="/login">Sign in</a>${signupOpen ? `<a href="/signup">Sign up</a>` : ""}<span>© ${new Date().getFullYear()} UniJV</span></div>
+  </div>
+</footer>`;
+  return page("POS UniJV · Point of sale for nail salons", body, LANDING_CSS, { index: true });
+}
+
+// --- Forms (sign-up, sign-in) -------------------------------------------------------------
+
+const FORM_CSS = `
+  body { min-height: 100vh; display: grid; place-items: center; padding: 32px 16px; }
+  .box { width: 100%; max-width: 520px; }
+  .box.narrow { max-width: 400px; }
+  .box > .brand { margin-bottom: 18px; }
+  form, .panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 30px 30px 26px; }
+  h1 { font-size: 1.45rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  form label { margin-bottom: 16px; }
+  form .btn { width: 100%; margin-top: 6px; min-height: 48px; font-size: 1rem; }
+  .alt-link { text-align: center; margin: 16px 0 0; font-size: 0.92rem; color: var(--ink-2); }
+  .alt-link a { color: var(--accent); font-weight: 600; text-decoration: none; }
+  .alt-link a:hover { text-decoration: underline; }
+  .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+  fieldset { border: 0; padding: 0; margin: 4px 0 0; }
+  legend { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 12px; }
+  .panel p { color: var(--ink-2); }
+  .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 18px 0; padding: 14px 16px; background: var(--soft); border-radius: 10px; }
+  .panel dt { color: var(--muted); }
+  .panel dd { margin: 0; font-weight: 600; }
+  @media (max-width: 520px) { .row { grid-template-columns: 1fr; gap: 0; } form, .panel { padding: 24px 20px; } }
+`;
+
+export type SignUpValues = Partial<Record<"salonName" | "salonId" | "ownerName" | "email" | "phone" | "username", string>>;
+
+export function signupPage({ values = {}, error }: { values?: SignUpValues; error?: string }): string {
+  const v = (k: keyof SignUpValues) => esc(values[k] ?? "");
+  const body = `
+<div class="box">
+  <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
+  <form method="post" action="/signup" novalidate>
+    <h1>Create your salon account</h1>
+    <p class="sub">Point of sale for your nail salon. Free to start.</p>
+    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+    <fieldset>
+      <legend>Your salon</legend>
+      <label>Salon name<input name="salonName" required maxlength="80" autocomplete="organization" value="${v("salonName")}" ${error ? "" : "autofocus"} /></label>
+      <label>Salon ID<input name="salonId" required maxlength="30" pattern="[a-z0-9][a-z0-9-]{1,28}[a-z0-9]" autocapitalize="none" spellcheck="false" value="${v("salonId")}" />
+        <span class="hint">3–30 lowercase letters, numbers or dashes, like <b>amazing-nails</b>. Everyone types it to sign in. You can't change it later.</span></label>
+    </fieldset>
+    <fieldset>
+      <legend>You</legend>
+      <div class="row">
+        <label>Your name<input name="ownerName" required maxlength="80" autocomplete="name" value="${v("ownerName")}" /></label>
+        <label>Phone <span class="hint" style="display:inline">(optional)</span><input name="phone" type="tel" maxlength="30" autocomplete="tel" value="${v("phone")}" /></label>
+      </div>
+      <label>Email<input name="email" type="email" required maxlength="120" autocomplete="email" value="${v("email")}" />
+        <span class="hint">We write to you here when your salon is turned on.</span></label>
+    </fieldset>
+    <fieldset>
+      <legend>Your sign-in</legend>
+      <label>Username<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" value="${v("username")}" />
+        <span class="hint">You sign in with your salon ID, this username and your password.</span></label>
+      <div class="row">
+        <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password" /><span class="hint">At least 8 characters.</span></label>
+        <label>Manager PIN<input name="pin" type="password" required inputmode="numeric" pattern="\\d{4,8}" maxlength="8" autocomplete="off" /><span class="hint">4–8 digits. Opens reports and settings.</span></label>
+      </div>
+    </fieldset>
+    <div class="trap" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off" /></label></div>
+    <button class="btn primary" type="submit">Create salon account</button>
+    <p class="alt-link">Already have an account? <a href="/login">Sign in</a></p>
+  </form>
+</div>`;
+  return page("Sign up · POS UniJV", body, FORM_CSS);
+}
+
+export function signupDonePage(record: Pick<SalonRecord, "name" | "id" | "username" | "email">): string {
+  const body = `
+<div class="box">
+  <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
+  <div class="panel">
+    <h1>Thanks! Your salon is waiting for approval</h1>
+    <p>We check every new salon before switching it on, usually within one business day. We will write to <b>${esc(record.email)}</b> when it is ready.</p>
+    <dl><dt>Salon</dt><dd>${esc(record.name)}</dd><dt>Salon ID</dt><dd>${esc(record.id)}</dd><dt>Username</dt><dd>${esc(record.username)}</dd></dl>
+    <p>Keep these. Once your salon is on, sign in on a computer or tablet with your salon ID, username and password.</p>
+    <a class="btn" href="/">Back to home</a>
+  </div>
+</div>`;
+  return page("Thanks · POS UniJV", body, FORM_CSS);
+}
+
+/** Sign-in with a salon ID, username and password. */
+export function salonLoginPage({ next, error, notice, salonId = "", username = "", signupOpen }: {
+  next: string; error?: string; notice?: string; salonId?: string; username?: string; signupOpen: boolean;
+}): string {
+  const focus = !salonId ? "salon" : !username ? "user" : "pass";
+  const body = `
+<div class="box narrow">
+  <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
+  <form method="post" action="/login">
+    <h1>Sign in</h1>
+    <p class="sub">Use your salon ID, username and password.</p>
+    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+    ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
+    <input type="hidden" name="next" value="${esc(next)}" />
+    <label>Salon ID<input name="salon" required autocapitalize="none" spellcheck="false" autocomplete="organization" value="${esc(salonId)}" ${focus === "salon" ? "autofocus" : ""} /></label>
+    <label>Username<input name="username" required autocapitalize="none" spellcheck="false" autocomplete="username" value="${esc(username)}" ${focus === "user" ? "autofocus" : ""} /></label>
+    <label>Password<input name="password" type="password" required autocomplete="current-password" ${focus === "pass" ? "autofocus" : ""} /></label>
+    <button class="btn primary" type="submit">Sign in</button>
+    ${signupOpen ? `<p class="alt-link">New salon? <a href="/signup">Create an account</a></p>` : ""}
+  </form>
+</div>`;
+  return page("Sign in · POS UniJV", body, FORM_CSS);
+}
+
+// --- Site owner pages ---------------------------------------------------------------------
+
+export function ownerLoginPage({ error, username = "" }: { error?: string; username?: string }): string {
+  const body = `
+<div class="box narrow">
+  <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
+  <form method="post" action="/admin/login">
+    <h1>Site owner sign-in</h1>
+    <p class="sub">Approve and manage salons.</p>
+    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+    <label>Username<input name="username" required autocapitalize="none" spellcheck="false" autocomplete="username" value="${esc(username)}" ${username ? "" : "autofocus"} /></label>
+    <label>Password<input name="password" type="password" required autocomplete="current-password" ${username ? "autofocus" : ""} /></label>
+    <button class="btn primary" type="submit">Sign in</button>
+  </form>
+</div>`;
+  return page("Site owner · POS UniJV", body, FORM_CSS);
+}
+
+const ADMIN_CSS = `
+  header.top { background: #fff; border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; gap: 12px; height: 60px; }
+  header.top form { margin-left: auto; }
+  main { padding: 32px 0 60px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 32px 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  .table { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+  th, td { text-align: left; padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; background: var(--bg); }
+  tr:last-child td { border-bottom: 0; }
+  td small { display: block; color: var(--muted); }
+  .st { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: 0.8rem; font-weight: 600; }
+  .st.pending { background: #fef3c7; color: #92400e; }
+  .st.active { background: #dcfce7; color: #166534; }
+  .st.suspended, .st.rejected { background: var(--soft); color: var(--ink-2); }
+  .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .acts form { margin: 0; }
+  .acts .btn { min-height: 34px; padding: 0 12px; font-size: 0.85rem; }
+  .empty { padding: 28px; text-align: center; color: var(--muted); }
+`;
+
+const STATUS_LABEL: Record<SalonRecord["status"], string> = { pending: "Waiting", active: "On", suspended: "Suspended", rejected: "Turned down" };
+
+const ACTIONS: Record<SalonRecord["status"], [string, string, boolean][]> = {
+  pending: [["approve", "Approve", true], ["reject", "Turn down", false]],
+  active: [["suspend", "Suspend", false]],
+  suspended: [["approve", "Turn back on", true]],
+  rejected: [["approve", "Approve", true]],
+};
+
+export function ownerPage({ salons, owner, notice, signupOpen }: { salons: SalonRecord[]; owner: string; notice?: string; signupOpen: boolean }): string {
+  const fmtDate = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  const row = (s: SalonRecord) => `
+      <tr>
+        <td><b>${esc(s.name)}</b><small>ID: ${esc(s.id)}</small></td>
+        <td>${esc(s.ownerName || "—")}<small>${s.email ? `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : ""}${s.phone ? ` · ${esc(s.phone)}` : ""}</small></td>
+        <td>${esc(s.username || "—")}</td>
+        <td>${esc(fmtDate(s.createdAt))}</td>
+        <td><span class="st ${s.status}">${STATUS_LABEL[s.status]}</span></td>
+        <td><div class="acts">${ACTIONS[s.status].map(([action, label, primary]) => `
+          <form method="post" action="/admin/salons"><input type="hidden" name="id" value="${esc(s.id)}" /><input type="hidden" name="action" value="${action}" /><button class="btn${primary ? " primary" : ""}" type="submit">${label}</button></form>`).join("")}
+        </div></td>
+      </tr>`;
+  const table = (list: SalonRecord[], empty: string) => `
+  <div class="table">${list.length ? `
+    <table>
+      <thead><tr><th>Salon</th><th>Owner</th><th>Username</th><th>Signed up</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>${list.map(row).join("")}
+      </tbody>
+    </table>` : `<p class="empty">${empty}</p>`}
+  </div>`;
+  const pending = salons.filter((s) => s.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const others = salons.filter((s) => s.status !== "pending").sort((a, b) => a.name.localeCompare(b.name));
+  const body = `
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a><span style="color:var(--muted)">· Site owner</span>
+    <form method="post" action="/admin/logout"><button class="btn" type="submit">Sign out ${esc(owner)}</button></form>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <h1>Salons</h1>
+    <p class="sub">${salons.filter((s) => s.status === "active").length} on · ${pending.length} waiting for you · sign-ups are ${signupOpen ? "open" : "closed (POS_SIGNUP=off)"}</p>
+    ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
+    <h2>Waiting for approval</h2>
+    ${table(pending, "No new sign-ups.")}
+    <h2>All other salons</h2>
+    ${table(others, "No salons yet.")}
+  </div>
+</main>`;
+  return page("Salons · POS UniJV", body, ADMIN_CSS);
+}

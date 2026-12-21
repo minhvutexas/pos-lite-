@@ -15,6 +15,17 @@ A point-of-sale system for nail salons. It runs in the browser on a front-desk P
 
 The first manager PIN is **1234**. Change it in Settings → Accounts.
 
+## Many salons: introduction page, sign-up and approval
+
+The site now serves many salons, each with its own private data, accounts and manager PIN.
+
+- **`/`**: the introduction page for visitors (the app itself once you are signed in).
+- **`/signup`**: a salon enters its name, a salon ID (like `amazing-nails`), the owner's name, email and phone, a username, a password and a manager PIN. The salon then **waits for your approval**.
+- **`/admin`**: your site owner page. Approve, turn down or suspend salons. Sign in with `POS_OWNER_USER` / `POS_OWNER_PASSWORD`, or with the random password printed the first time the server starts (also saved in `data/platform/owner-login.txt`).
+- **`/login`**: staff sign in with the salon ID, their username and password.
+
+Each salon's data lives in `data/salons/<salon id>/`. The list of salons is `data/salons.json`. A server that ran before sign-ups keeps its data as the salon **`main`** (change with `POS_DEFAULT_SALON`). Set `POS_SIGNUP=off` to close sign-ups. See `pos.env.example`.
+
 ## Run it
 
 ```bash
