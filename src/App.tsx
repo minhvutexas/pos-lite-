@@ -1,0 +1,107 @@
+import { useEffect, useState } from "react";
+import { CheckIn } from "./screens/CheckIn";
+import { Customers } from "./screens/Customers";
+import { GiftCards } from "./screens/GiftCards";
+import { Register } from "./screens/Register";
+import { Reports } from "./screens/Reports";
+import { Settings } from "./screens/Settings";
+import { getMe, signOut } from "./state/account";
+import { useStore } from "./state/store";
+import { PinGate, SyncBadge } from "./ui/common";
+
+const SCREENS = {
+  register: { label: "Register", icon: "🧾" },
+  checkin: { label: "Check-in", icon: "📲" },
+  customers: { label: "Customers", icon: "👥" },
+  giftcards: { label: "Gift cards", icon: "🎁" },
+  reports: { label: "Reports", icon: "📊" },
+  settings: { label: "Settings", icon: "⚙️" },
+} as const;
+type ScreenId = keyof typeof SCREENS;
+
+function screenFromHash(): ScreenId {
+  const h = window.location.hash.replace("#/", "");
+  return h in SCREENS ? (h as ScreenId) : "register";
+}
+
+export default function App() {
+  const { state } = useStore();
+  const [screen, setScreen] = useState<ScreenId>(screenFromHash);
+  const kiosk = new URLSearchParams(window.location.search).has("kiosk");
+
+  useEffect(() => {
+    const onHash = () => setScreen(screenFromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  if (kiosk) return <CheckIn />;
+
+  const waiting = state.tickets.filter((t) => t.status === "open").length;
+
+  return (
+    <div className="app">
+      <nav className="sidebar">
+        <div className="brand">
+          <span className="logo">U</span>
+          <div>
+            <b>POS UniJV</b>
+            <small>{state.settings.salonName}</small>
+          </div>
+        </div>
+        {(Object.keys(SCREENS) as ScreenId[]).map((id) => (
+          <a key={id} href={`#/${id}`} className={`nav-item ${screen === id ? "active" : ""}`}>
+            <span className="nav-icon">{SCREENS[id].icon}</span>
+            <span className="nav-label">{SCREENS[id].label}</span>
+            {id === "register" && waiting > 0 && <span className="badge">{waiting}</span>}
+          </a>
+        ))}
+        <a className="nav-item kiosk-link" href="?kiosk" target="_blank" rel="noreferrer">
+          <span className="nav-icon">🖥️</span>
+          <span className="nav-label">Open kiosk</span>
+        </a>
+        <SyncBadge />
+        <SignedIn />
+        <Clock />
+      </nav>
+      <main className="main">
+        {screen === "register" && <Register />}
+        {screen === "checkin" && <CheckIn />}
+        {screen === "customers" && <Customers />}
+        {screen === "giftcards" && <GiftCards />}
+        {screen === "reports" && <PinGate><Reports /></PinGate>}
+        {screen === "settings" && <PinGate><Settings /></PinGate>}
+      </main>
+    </div>
+  );
+}
+
+/** Who is signed in on this device, with a sign-out button. Only with the POS server. */
+function SignedIn() {
+  const { status } = useStore();
+  const [name, setName] = useState("");
+  useEffect(() => {
+    if (status === "online" && !name) getMe().then((me) => setName(me.username), () => {});
+  }, [status, name]);
+  if (status === "local" || !name) return null;
+  return (
+    <div className="signed-in">
+      <span className="nav-label" title={`Signed in as ${name}`}>👤 {name}</span>
+      <button className="btn sm ghost" onClick={signOut}>Sign out</button>
+    </div>
+  );
+}
+
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 15000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <div className="clock">
+      <b>{now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</b>
+      <small>{now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</small>
+    </div>
+  );
+}
