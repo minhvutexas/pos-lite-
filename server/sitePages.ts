@@ -13,7 +13,7 @@ export type Contact = { email: string; phone: string };
 
 /** Contact shown on the introduction page. Change with POS_CONTACT_EMAIL / POS_CONTACT_PHONE. */
 export function contactFromEnv(env: NodeJS.ProcessEnv = process.env): Contact {
-  return { email: env.POS_CONTACT_EMAIL || "jimmy@unijv.com", phone: env.POS_CONTACT_PHONE || "(346) 672-9523" };
+  return { email: env.POS_CONTACT_EMAIL || "jimmyvu@unijv.com", phone: env.POS_CONTACT_PHONE || "(346) 672-9523" };
 }
 
 const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
