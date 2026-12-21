@@ -17,7 +17,7 @@ import {
 /**
  * The whole site, for many salons:
  * - "/" is the introduction page for visitors who aren't signed in, and the app for those who are.
- * - /signup creates a salon. It waits until the site owner approves it at /admin.
+ * - /signup creates a salon with the next salon ID (00001, 00002, …). It waits until the site owner approves it at /admin.
  * - /login asks for the salon ID too. The pos_salon cookie then says which salon's data
  *   and accounts every request uses; the salon's own API (createApi in plugin.ts) does the rest.
  */
@@ -26,7 +26,7 @@ export const SALON_COOKIE = "pos_salon";
 export const OWNER_COOKIE = "pos_owner";
 export const OWNER_LOGIN_FILE = "owner-login.txt";
 const SESSION_SEC = SESSION_DAYS * 86_400;
-const SIGNUP_FIELDS = ["salonName", "salonId", "ownerName", "email", "phone", "username"] as const;
+const SIGNUP_FIELDS = ["salonName", "ownerName", "email", "phone", "username"] as const;
 
 export type PlatformOptions = {
   printPolicy?: PrintPolicy;
@@ -139,7 +139,7 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
         const values = Object.fromEntries(SIGNUP_FIELDS.map((k) => [k, form.get(k) ?? ""]));
         const ip = clientIp(req);
         // A hidden field only robots fill in: pretend it worked, keep nothing.
-        if (form.get("website")) return html(res, 200, signupDonePage({ name: values.salonName, id: values.salonId, username: values.username, email: values.email }));
+        if (form.get("website")) return html(res, 200, signupDonePage({ name: values.salonName, id: "00000", username: values.username, email: values.email }));
         try {
           if (signupByIp.blocked(ip)) throw new AuthError("Too many sign-ups from this address. Try again in an hour.", 429);
           const created = salons.signUp({ ...values, password: form.get("password") ?? "", pin: form.get("pin") ?? "" } as never);

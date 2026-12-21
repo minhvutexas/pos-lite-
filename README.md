@@ -20,7 +20,7 @@ The first manager PIN is **1234**. Change it in Settings → Accounts.
 The site now serves many salons, each with its own private data, accounts and manager PIN.
 
 - **`/`**: the introduction page for visitors (the app itself once you are signed in).
-- **`/signup`**: a salon enters its name, a salon ID (like `amazing-nails`), the owner's name, email and phone, a username, a password and a manager PIN. The salon then **waits for your approval**.
+- **`/signup`**: a salon enters its name, the owner's name, email and phone, a username, a password and a manager PIN. It gets the next salon ID (**00001**, 00002, … up to 99999) and then **waits for your approval**.
 - **`/admin`**: your site owner page. Approve, turn down or suspend salons. Sign in with `POS_OWNER_USER` / `POS_OWNER_PASSWORD`, or with the random password printed the first time the server starts (also saved in `data/platform/owner-login.txt`).
 - **`/login`**: staff sign in with the salon ID, their username and password.
 

@@ -278,7 +278,7 @@ export function landingPage({ signupOpen, contact }: { signupOpen: boolean; cont
     <h2>Start in 3 steps</h2>
     <p class="sub">Most salons are ready the same day.</p>
     <div class="steps">
-      <div class="card"><div class="n">1</div><h3>Sign up</h3><p>Enter your salon's name, a salon ID, your contact details, a username and a password.</p></div>
+      <div class="card"><div class="n">1</div><h3>Sign up</h3><p>Enter your salon's name, your contact details, a username and a password. You get your salon ID right away.</p></div>
       <div class="card"><div class="n">2</div><h3>We turn it on</h3><p>We check every new salon and switch it on, usually within one business day.</p></div>
       <div class="card"><div class="n">3</div><h3>Set up and go</h3><p>Sign in with your salon ID, add your services and technicians in Settings, and start your first ticket.</p></div>
     </div>
@@ -337,11 +337,13 @@ const FORM_CSS = `
   .panel p { color: var(--ink-2); }
   .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 18px 0; padding: 14px 16px; background: var(--soft); border-radius: 10px; }
   .panel dt { color: var(--muted); }
+  .panel .id-label { margin: 18px 0 2px; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .panel .id-big { margin: 0; font-size: 2.6rem; font-weight: 700; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; color: var(--ink); }
   .panel dd { margin: 0; font-weight: 600; }
   @media (max-width: 520px) { .row { grid-template-columns: 1fr; gap: 0; } form, .panel { padding: 24px 20px; } }
 `;
 
-export type SignUpValues = Partial<Record<"salonName" | "salonId" | "ownerName" | "email" | "phone" | "username", string>>;
+export type SignUpValues = Partial<Record<"salonName" | "ownerName" | "email" | "phone" | "username", string>>;
 
 export function signupPage({ values = {}, error }: { values?: SignUpValues; error?: string }): string {
   const v = (k: keyof SignUpValues) => esc(values[k] ?? "");
@@ -355,8 +357,6 @@ export function signupPage({ values = {}, error }: { values?: SignUpValues; erro
     <fieldset>
       <legend>Your salon</legend>
       <label>Salon name<input name="salonName" required maxlength="80" autocomplete="organization" value="${v("salonName")}" ${error ? "" : "autofocus"} /></label>
-      <label>Salon ID<input name="salonId" required maxlength="30" pattern="[a-z0-9][a-z0-9-]{1,28}[a-z0-9]" autocapitalize="none" spellcheck="false" value="${v("salonId")}" />
-        <span class="hint">3–30 lowercase letters, numbers or dashes, like <b>amazing-nails</b>. Everyone types it to sign in. You can't change it later.</span></label>
     </fieldset>
     <fieldset>
       <legend>You</legend>
@@ -370,7 +370,7 @@ export function signupPage({ values = {}, error }: { values?: SignUpValues; erro
     <fieldset>
       <legend>Your sign-in</legend>
       <label>Username<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" value="${v("username")}" />
-        <span class="hint">You sign in with your salon ID, this username and your password.</span></label>
+        <span class="hint">You sign in with your salon ID (we give you one next), this username and your password.</span></label>
       <div class="row">
         <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password" /><span class="hint">At least 8 characters.</span></label>
         <label>Manager PIN<input name="pin" type="password" required inputmode="numeric" pattern="\\d{4,8}" maxlength="8" autocomplete="off" /><span class="hint">4–8 digits. Opens reports and settings.</span></label>
@@ -391,8 +391,10 @@ export function signupDonePage(record: Pick<SalonRecord, "name" | "id" | "userna
   <div class="panel">
     <h1>Thanks! Your salon is waiting for approval</h1>
     <p>We check every new salon before switching it on, usually within one business day. We will write to <b>${esc(record.email)}</b> when it is ready.</p>
+    <p class="id-label">Your salon ID</p>
+    <p class="id-big">${esc(record.id)}</p>
     <dl><dt>Salon</dt><dd>${esc(record.name)}</dd><dt>Salon ID</dt><dd>${esc(record.id)}</dd><dt>Username</dt><dd>${esc(record.username)}</dd></dl>
-    <p>Keep these. Once your salon is on, sign in on a computer or tablet with your salon ID, username and password.</p>
+    <p>Write these down. Everyone at your salon types the salon ID to sign in. Once your salon is on, sign in on a computer or tablet with your salon ID, username and password.</p>
     <a class="btn" href="/">Back to home</a>
   </div>
 </div>`;
@@ -413,7 +415,7 @@ export function salonLoginPage({ next, error, notice, salonId = "", username = "
     ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
     ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
     <input type="hidden" name="next" value="${esc(next)}" />
-    <label>Salon ID<input name="salon" required autocapitalize="none" spellcheck="false" autocomplete="organization" value="${esc(salonId)}" ${focus === "salon" ? "autofocus" : ""} /></label>
+    <label>Salon ID<input name="salon" required placeholder="00001" autocapitalize="none" spellcheck="false" autocomplete="organization" value="${esc(salonId)}" ${focus === "salon" ? "autofocus" : ""} /></label>
     <label>Username<input name="username" required autocapitalize="none" spellcheck="false" autocomplete="username" value="${esc(username)}" ${focus === "user" ? "autofocus" : ""} /></label>
     <label>Password<input name="password" type="password" required autocomplete="current-password" ${focus === "pass" ? "autofocus" : ""} /></label>
     <button class="btn primary" type="submit">Sign in</button>

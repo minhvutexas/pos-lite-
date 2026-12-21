@@ -49,7 +49,7 @@ const stateOf = async (cookie: string) => ((await (await get("/api/state", cooki
 const cookiesOf = (res: Response) => res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 
 const SALON = {
-  salonName: "Amazing Nails", salonId: "amazing-nails", ownerName: "Lan Tran", email: "lan@example.com",
+  salonName: "Amazing Nails", ownerName: "Lan Tran", email: "lan@example.com",
   phone: "713-555-0101", username: "lan", password: "nails-pass-1", pin: "2468",
 };
 
@@ -92,35 +92,37 @@ describe("salon sign-up and approval", () => {
     await start();
     const res = await form("/signup", SALON);
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("waiting for approval");
-    expect(salons.get("amazing-nails")).toMatchObject({ status: "pending", email: "lan@example.com", username: "lan" });
+    const done = await res.text();
+    expect(done).toContain("waiting for approval");
+    expect(done).toContain('<p class="id-big">00001</p>');
+    expect(salons.get("00001")).toMatchObject({ status: "pending", email: "lan@example.com", username: "lan" });
     // Nobody's password is kept in the salon list.
     expect(fs.readFileSync(salons.file, "utf8")).not.toContain("nails-pass-1");
 
     // Right password, but not approved yet: told so, and no session.
-    let login = await signIn("amazing-nails", "lan", "nails-pass-1");
+    let login = await signIn("00001", "lan", "nails-pass-1");
     expect(login.status).toBe(403);
     expect(await login.text()).toContain("waiting for approval");
     expect(login.headers.get("set-cookie")).toBeNull();
     // Wrong password says nothing about the salon's status.
-    login = await signIn("amazing-nails", "lan", "wrong-pass-1");
+    login = await signIn("00001", "lan", "wrong-pass-1");
     expect(login.status).toBe(401);
     expect(await login.text()).not.toContain("approval");
 
     // Approving needs the site owner.
-    expect((await form("/admin/salons", { id: "amazing-nails", action: "approve" })).headers.get("location")).toBe("/admin");
-    expect(salons.get("amazing-nails")!.status).toBe("pending");
+    expect((await form("/admin/salons", { id: "00001", action: "approve" })).headers.get("location")).toBe("/admin");
+    expect(salons.get("00001")!.status).toBe("pending");
     const owner = await ownerCookie();
     const admin = await (await get("/admin", owner)).text();
     expect(admin).toContain("Amazing Nails");
     expect(admin).toContain("lan@example.com");
-    expect((await form("/admin/salons", { id: "amazing-nails", action: "approve" }, owner)).headers.get("location")).toBe("/admin?done=approve");
-    expect(salons.get("amazing-nails")!.status).toBe("active");
+    expect((await form("/admin/salons", { id: "00001", action: "approve" }, owner)).headers.get("location")).toBe("/admin?done=approve");
+    expect(salons.get("00001")!.status).toBe("active");
 
-    login = await signIn("Amazing-Nails ", "lan", "nails-pass-1");
+    login = await signIn("00001 ", "lan", "nails-pass-1");
     expect(login.status).toBe(303);
     const salonCookie = cookiesOf(login);
-    expect(salonCookie).toContain("pos_salon=amazing-nails");
+    expect(salonCookie).toContain("pos_salon=00001");
     expect(await (await get("/", salonCookie)).text()).toBe("APP");
     expect((await stateOf(salonCookie)).settings).toMatchObject({ salonName: "Amazing Nails", phone: "713-555-0101", managerPin: "" });
     expect(await (await get("/api/me", salonCookie)).json()).toEqual({ username: "lan", manager: false });
@@ -130,22 +132,22 @@ describe("salon sign-up and approval", () => {
     expect(pin.status).toBe(200);
 
     // Suspending signs the salon out on its next request.
-    await form("/admin/salons", { id: "amazing-nails", action: "suspend" }, owner);
+    await form("/admin/salons", { id: "00001", action: "suspend" }, owner);
     expect((await get("/api/state", salonCookie)).status).toBe(401);
-    login = await signIn("amazing-nails", "lan", "nails-pass-1");
+    login = await signIn("00001", "lan", "nails-pass-1");
     expect(await login.text()).toContain("switched off");
   });
 
   it("keeps each salon's data and accounts apart", async () => {
     await start();
     await form("/signup", SALON);
-    await form("/signup", { ...SALON, salonName: "Pretty Nails", salonId: "pretty-nails", username: "kim", password: "pretty-pass-1" });
-    salons.setStatus("amazing-nails", "active");
-    salons.setStatus("pretty-nails", "active");
-    const a = cookiesOf(await signIn("amazing-nails", "lan", "nails-pass-1"));
-    const b = cookiesOf(await signIn("pretty-nails", "kim", "pretty-pass-1"));
+    await form("/signup", { ...SALON, salonName: "Pretty Nails", username: "kim", password: "pretty-pass-1" });
+    salons.setStatus("00001", "active");
+    salons.setStatus("00002", "active");
+    const a = cookiesOf(await signIn("00001", "lan", "nails-pass-1"));
+    const b = cookiesOf(await signIn("00002", "kim", "pretty-pass-1"));
     // An account from one salon can't sign in to another.
-    expect((await signIn("pretty-nails", "lan", "nails-pass-1")).status).toBe(401);
+    expect((await signIn("00002", "lan", "nails-pass-1")).status).toBe(401);
 
     await fetch(`${base}/api/action`, {
       method: "POST", headers: { "Content-Type": "application/json", cookie: a },
@@ -154,49 +156,46 @@ describe("salon sign-up and approval", () => {
     expect((await stateOf(a)).tickets).toHaveLength(1);
     expect((await stateOf(b)).tickets).toHaveLength(0);
     // Swapping the salon cookie with another salon's session gets nothing.
-    const mixed = b.replace("pos_salon=pretty-nails", "pos_salon=amazing-nails");
+    const mixed = b.replace("pos_salon=00002", "pos_salon=00001");
     expect((await get("/api/state", mixed)).status).toBe(401);
-    expect(fs.existsSync(path.join(dir, "salons", "amazing-nails", "pos-state.json"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, "salons", "00001", "pos-state.json"))).toBe(true);
   });
 
   it("explains what's wrong with a sign-up and keeps what was typed", async () => {
     await start();
-    let res = await form("/signup", { ...SALON, salonId: "Bad ID!" });
+    let res = await form("/signup", { ...SALON, salonName: " " });
     expect(res.status).toBe(400);
     let page = await res.text();
-    expect(page).toContain("Salon ID: 3–30");
-    expect(page).toContain('value="Amazing Nails"');
+    expect(page).toContain("Enter your salon");
+    expect(page).toContain('value="Lan Tran"');
     expect(page).not.toContain("nails-pass-1");
-    res = await form("/signup", { ...SALON, salonId: "admin" });
-    expect(await res.text()).toContain("is taken");
     res = await form("/signup", { ...SALON, pin: "12" });
     expect(await res.text()).toContain("PIN must be 4–8 digits");
     res = await form("/signup", { ...SALON, email: "nope" });
     expect(await res.text()).toContain("email");
+    // Failed sign-ups use up no salon ID and leave no folder behind.
     await form("/signup", SALON);
-    res = await form("/signup", { ...SALON, salonName: "Other" });
-    expect(await res.text()).toContain("is taken");
-    // A failed sign-up leaves no folder behind.
-    expect(fs.readdirSync(path.join(dir, "salons"))).toEqual(["amazing-nails"]);
-    page = await (await form("/signup", { ...SALON, salonId: "bot-salon", website: "http://spam" })).text();
+    expect(fs.readdirSync(path.join(dir, "salons"))).toEqual(["00001"]);
+    page = await (await form("/signup", { ...SALON, website: "http://spam" })).text();
     expect(page).toContain("Thanks");
-    expect(salons.get("bot-salon")).toBeUndefined();
+    expect(salons.list()).toHaveLength(1);
   });
 
   it("limits sign-ups from one address", async () => {
     await start();
-    for (let i = 0; i < 5; i++) expect((await form("/signup", { ...SALON, salonId: `salon-${i}` })).status).toBe(200);
-    const res = await form("/signup", { ...SALON, salonId: "salon-9" });
+    for (let i = 0; i < 5; i++) expect((await form("/signup", SALON)).status).toBe(200);
+    const res = await form("/signup", SALON);
     expect(res.status).toBe(429);
+    expect(salons.list().map((s) => s.id)).toEqual(["00001", "00002", "00003", "00004", "00005"]);
   });
 
   it("refuses owner actions posted from another site", async () => {
     await start();
     await form("/signup", SALON);
     const owner = await ownerCookie();
-    const res = await form("/admin/salons", { id: "amazing-nails", action: "approve" }, owner, { Origin: "https://evil.example" });
+    const res = await form("/admin/salons", { id: "00001", action: "approve" }, owner, { Origin: "https://evil.example" });
     expect(res.status).toBe(403);
-    expect(salons.get("amazing-nails")!.status).toBe("pending");
+    expect(salons.get("00001")!.status).toBe("pending");
   });
 });
 
@@ -223,6 +222,14 @@ describe("a server used before sign-ups", () => {
     expect((await stateOf(c)).tickets).toHaveLength(1);
     // Only once.
     expect(new Salons(dir).adoptSingleSalon("main")).toBeNull();
+  });
+
+  it("numbers new salons after the old one", async () => {
+    new Auth(dir).ensureFirstUser({ POS_ADMIN_USER: "admin", POS_ADMIN_PASSWORD: "admin-pass-1" });
+    await start();
+    expect(salons.signUp({ ...SALON }).id).toBe("00001");
+    expect(salons.signUp({ ...SALON }).id).toBe("00002");
+    expect(salons.list().map((s) => s.id)).toEqual(["main", "00001", "00002"]);
   });
 
   it("does nothing on a new server", async () => {
