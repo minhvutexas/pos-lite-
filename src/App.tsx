@@ -7,7 +7,8 @@ import { Reports } from "./screens/Reports";
 import { Settings } from "./screens/Settings";
 import { getMe, signOut } from "./state/account";
 import { useStore } from "./state/store";
-import { PinGate, SyncBadge } from "./ui/common";
+import { LangSwitch, PinGate, SyncBadge } from "./ui/common";
+import { locale, t } from "./i18n/lang";
 
 const SCREENS = {
   register: { label: "Register", icon: "🧾" },
@@ -53,16 +54,17 @@ export default function App() {
         {(Object.keys(SCREENS) as ScreenId[]).map((id) => (
           <a key={id} href={`#/${id}`} className={`nav-item ${screen === id ? "active" : ""}`}>
             <span className="nav-icon">{SCREENS[id].icon}</span>
-            <span className="nav-label">{SCREENS[id].label}</span>
+            <span className="nav-label">{t(SCREENS[id].label)}</span>
             {id === "register" && waiting > 0 && <span className="badge">{waiting}</span>}
           </a>
         ))}
         <a className="nav-item kiosk-link" href="?kiosk" target="_blank" rel="noreferrer">
           <span className="nav-icon">🖥️</span>
-          <span className="nav-label">Open kiosk</span>
+          <span className="nav-label">{t("Open kiosk")}</span>
         </a>
         <SyncBadge />
         <SignedIn />
+        <LangSwitch />
         <Clock />
       </nav>
       <main className="main">
@@ -87,8 +89,8 @@ function SignedIn() {
   if (status === "local" || !name) return null;
   return (
     <div className="signed-in">
-      <span className="nav-label" title={`Signed in as ${name}`}>👤 {name}</span>
-      <button className="btn sm ghost" onClick={signOut}>Sign out</button>
+      <span className="nav-label" title={t("Signed in as {name}", { name })}>👤 {name}</span>
+      <button className="btn sm ghost" onClick={signOut}>{t("Sign out")}</button>
     </div>
   );
 }
@@ -101,8 +103,8 @@ function Clock() {
   }, []);
   return (
     <div className="clock">
-      <b>{now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</b>
-      <small>{now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</small>
+      <b>{now.toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" })}</b>
+      <small>{now.toLocaleDateString(locale(), { weekday: "short", month: "short", day: "numeric" })}</small>
     </div>
   );
 }

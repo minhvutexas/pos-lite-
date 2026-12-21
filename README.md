@@ -12,6 +12,7 @@ A point-of-sale system for nail salons. It runs in the browser on a front-desk P
 - **Gift cards**: sell, reload, check balance, history. Redeem at checkout.
 - **Reports** (PIN): daily sales, discounts, tax, tips, payment types, cash in drawer, gift card sales, technician commission and payout, voiding tickets, CSV export for Excel.
 - **Settings** (PIN): salon info, tax, loyalty, half-turn threshold, manager PIN, receipt printer, services, technicians, backup and restore.
+- **English / Tiếng Việt**: every screen and site page (intro, sign-up, sign-in, /admin, kiosk) has a language switch. Each device remembers its own choice (the `pos_lang` cookie); a browser set to Vietnamese starts in Vietnamese. Printed receipts follow Settings → Receipt language (English by default, since they go to customers). Thermal printers print Vietnamese without accent marks. The Vietnamese is in `src/i18n/vi.ts`, keyed by the English text.
 
 The first manager PIN is **1234**. Change it in Settings → Accounts.
 

@@ -1,3 +1,4 @@
+import { localeOf, translate, type Vars } from "../i18n/i18n";
 import { fmt } from "./money";
 import { changeDue, subtotal } from "./ticket";
 import type { PosState, PrinterSettings, Settings, Ticket } from "./types";
@@ -18,32 +19,34 @@ export function charsPerLine(paperWidthMm: PrinterSettings["paperWidthMm"]): num
 
 export function receiptDoc(t: Ticket, state: Pick<PosState, "settings" | "staff">): PrintDoc {
   const { settings } = state;
+  const lang = settings.receiptLang ?? "en";
+  const rt = (text: string, vars?: Vars) => translate(lang, text, vars);
   const staffName = (id: string | null) => state.staff.find((s) => s.id === id)?.name ?? "";
   const tipTotal = Object.values(t.tips).reduce((a, b) => a + b, 0);
   const change = changeDue(t.payments);
   const doc: PrintDoc = [
     ...header(settings),
-    { kind: "pair", left: `Ticket #${t.number}`, right: new Date(t.paidAt ?? t.createdAt).toLocaleString() },
-    { kind: "text", text: `Customer: ${t.customerName}` },
+    { kind: "pair", left: rt("Ticket #{n}", { n: t.number }), right: new Date(t.paidAt ?? t.createdAt).toLocaleString(localeOf(lang)) },
+    { kind: "text", text: rt("Customer: {name}", { name: t.customerName === "Walk-in" ? rt("Walk-in") : t.customerName }) },
     { kind: "rule" },
   ];
   for (const l of t.lines) {
     const tech = staffName(l.staffId);
     doc.push({ kind: "pair", left: tech ? `${l.name} (${tech})` : l.name, right: fmt(l.priceCents) });
   }
-  doc.push({ kind: "rule" }, { kind: "pair", left: "Subtotal", right: fmt(subtotal(t.lines)) });
-  if (t.discountCents > 0) doc.push({ kind: "pair", left: "Discount", right: `-${fmt(t.discountCents)}` });
-  if (t.pointsDiscountCents > 0) doc.push({ kind: "pair", left: `Points (${t.pointsRedeemed})`, right: `-${fmt(t.pointsDiscountCents)}` });
-  if (t.taxCents > 0) doc.push({ kind: "pair", left: "Tax", right: fmt(t.taxCents) });
-  if (tipTotal > 0) doc.push({ kind: "pair", left: "Tips", right: fmt(tipTotal) });
-  doc.push({ kind: "pair", left: "TOTAL", right: fmt(t.totalCents), bold: true });
+  doc.push({ kind: "rule" }, { kind: "pair", left: rt("Subtotal"), right: fmt(subtotal(t.lines)) });
+  if (t.discountCents > 0) doc.push({ kind: "pair", left: rt("Discount"), right: `-${fmt(t.discountCents)}` });
+  if (t.pointsDiscountCents > 0) doc.push({ kind: "pair", left: rt("Points ({n})", { n: t.pointsRedeemed }), right: `-${fmt(t.pointsDiscountCents)}` });
+  if (t.taxCents > 0) doc.push({ kind: "pair", left: rt("Tax"), right: fmt(t.taxCents) });
+  if (tipTotal > 0) doc.push({ kind: "pair", left: rt("Tips"), right: fmt(tipTotal) });
+  doc.push({ kind: "pair", left: rt("TOTAL"), right: fmt(t.totalCents), bold: true });
   for (const p of t.payments) {
-    const label = p.method === "giftcard" ? `Gift card ${p.giftCardCode}` : p.method === "cash" ? "Cash" : "Card";
+    const label = p.method === "giftcard" ? rt("Gift card {code}", { code: p.giftCardCode ?? "" }) : p.method === "cash" ? rt("Cash") : rt("Card");
     doc.push({ kind: "pair", left: label, right: fmt(p.tenderedCents ?? p.amountCents) });
   }
-  if (change > 0) doc.push({ kind: "pair", left: "Change", right: fmt(change) });
-  if (t.pointsEarned > 0) doc.push({ kind: "text", text: `Points earned: ${t.pointsEarned}` });
-  if (t.status === "void") doc.push({ kind: "text", text: `VOID: ${t.voidReason ?? ""}`, bold: true, align: "center" });
+  if (change > 0) doc.push({ kind: "pair", left: rt("Change"), right: fmt(change) });
+  if (t.pointsEarned > 0) doc.push({ kind: "text", text: rt("Points earned: {n}", { n: t.pointsEarned }) });
+  if (t.status === "void") doc.push({ kind: "text", text: `${rt("VOID")}: ${t.voidReason ?? ""}`, bold: true, align: "center" });
   doc.push({ kind: "rule" }, { kind: "text", text: settings.receiptFooter, align: "center" });
   return doc;
 }

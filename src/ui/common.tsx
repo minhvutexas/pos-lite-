@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { charsPerLine, layoutLines, type PrintDoc } from "../domain/printDoc";
 import { checkPin, getMe } from "../state/account";
 import { useStore } from "../state/store";
+import { LANG_NAMES, type Lang } from "../i18n/i18n";
+import { lang, setLang, t } from "../i18n/lang";
 
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   useEffect(() => {
@@ -14,7 +16,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
       <div className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-label={title}>
         <header className="modal-head">
           <h2>{title}</h2>
-          <button className="btn ghost" onClick={onClose} aria-label="Close">✕</button>
+          <button className="btn ghost" onClick={onClose} aria-label={t("Close")}>✕</button>
         </header>
         <div className="modal-body">{children}</div>
       </div>
@@ -46,7 +48,7 @@ export function Keypad({ value, onChange, allowDot = true }: { value: string; on
 export function StaffChip({ staffId }: { staffId: string | null }) {
   const { state } = useStore();
   const s = state.staff.find((x) => x.id === staffId);
-  if (!s) return <span className="chip muted">Unassigned</span>;
+  if (!s) return <span className="chip muted">{t("Unassigned")}</span>;
   return <span className="chip" style={{ background: s.color }}>{s.name}</span>;
 }
 
@@ -60,7 +62,7 @@ function usePinCheck() {
   const { state, status } = useStore();
   return async (pin: string): Promise<void> => {
     if (status === "local") {
-      if (pin !== state.settings.managerPin) throw new Error("Wrong PIN.");
+      if (pin !== state.settings.managerPin) throw new Error(t("Wrong PIN."));
       return;
     }
     await checkPin(pin);
@@ -91,7 +93,7 @@ export function PinGate({ children }: { children: ReactNode }) {
       unlocked = true;
       setOk(true);
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(t((e as Error).message));
       setPin("");
     } finally {
       setBusy(false);
@@ -99,12 +101,12 @@ export function PinGate({ children }: { children: ReactNode }) {
   };
   return (
     <div className="pin-gate">
-      <h2>Manager PIN</h2>
-      <div className={`pin-dots ${err ? "shake" : ""}`}>{pin.replace(/./g, "●") || "Enter PIN"}</div>
+      <h2>{t("Manager PIN")}</h2>
+      <div className={`pin-dots ${err ? "shake" : ""}`}>{pin.replace(/./g, "●") || t("Enter PIN")}</div>
       <Keypad value={pin} allowDot={false} onChange={(v) => { setErr(""); setPin(v); }} />
-      <button className="btn primary wide" disabled={!pin || busy} onClick={submit}>{busy ? "Checking…" : "Unlock"}</button>
+      <button className="btn primary wide" disabled={!pin || busy} onClick={submit}>{busy ? t("Checking…") : t("Unlock")}</button>
       {err && <p className="error">{err}</p>}
-      <p className="muted small">The manager PIN you chose when you signed up. Change it in Settings → Accounts.</p>
+      <p className="muted small">{t("The manager PIN you chose when you signed up. Change it in Settings → Accounts.")}</p>
     </div>
   );
 }
@@ -119,13 +121,13 @@ export function PinPrompt({ title, askReason, onConfirm, onCancel }: {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const confirm = async () => {
-    if (askReason && !reason.trim()) return setErr("Enter a reason.");
+    if (askReason && !reason.trim()) return setErr(t("Enter a reason."));
     setBusy(true);
     try {
       await check(pin);
       onConfirm(reason.trim());
     } catch (e) {
-      setErr((e as Error).message);
+      setErr(t((e as Error).message));
       setPin("");
     } finally {
       setBusy(false);
@@ -135,16 +137,16 @@ export function PinPrompt({ title, askReason, onConfirm, onCancel }: {
     <Modal title={title} onClose={onCancel}>
       {askReason && (
         <label className="field">
-          Reason
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. customer unhappy, wrong ticket" autoFocus />
+          {t("Reason")}
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("e.g. customer unhappy, wrong ticket")} autoFocus />
         </label>
       )}
-      <div className="pin-dots">{pin.replace(/./g, "●") || "Manager PIN"}</div>
+      <div className="pin-dots">{pin.replace(/./g, "●") || t("Manager PIN")}</div>
       <Keypad value={pin} onChange={(v) => { setErr(""); setPin(v); }} allowDot={false} />
       {err && <p className="error">{err}</p>}
       <div className="row end">
-        <button className="btn" onClick={onCancel}>Cancel</button>
-        <button className="btn danger" disabled={!pin || busy} onClick={confirm}>{busy ? "Checking…" : "Confirm"}</button>
+        <button className="btn" onClick={onCancel}>{t("Cancel")}</button>
+        <button className="btn danger" disabled={!pin || busy} onClick={confirm}>{busy ? t("Checking…") : t("Confirm")}</button>
       </div>
     </Modal>
   );
@@ -190,10 +192,27 @@ export function PrintPreview({ doc, paperWidthMm }: { doc: PrintDoc; paperWidthM
 export function SyncBadge() {
   const { status, pendingCount } = useStore();
   const text = {
-    local: "Saved on this device only",
-    connecting: "Connecting to server…",
-    online: "Synced with server",
-    offline: `Server offline${pendingCount ? `, ${pendingCount} change${pendingCount > 1 ? "s" : ""} waiting` : ""}`,
+    local: t("Saved on this device only"),
+    connecting: t("Connecting to server…"),
+    online: t("Synced with server"),
+    offline: !pendingCount ? t("Server offline")
+      : pendingCount === 1 ? t("Server offline, 1 change waiting")
+      : t("Server offline, {n} changes waiting", { n: pendingCount }),
   }[status];
   return <div className={`sync-badge ${status}`} title={text}><span className="sync-dot" />{text}</div>;
+}
+
+/** English / Tiếng Việt for this device. The choice is remembered on this device only. */
+export function LangSwitch({ className = "" }: { className?: string }) {
+  const current = lang();
+  return (
+    <div className={`seg lang-switch ${className}`} role="group" aria-label="Language / Ngôn ngữ">
+      {(Object.keys(LANG_NAMES) as Lang[]).map((l) => (
+        <button key={l} lang={l} className={current === l ? "on" : ""} aria-pressed={current === l} onClick={() => setLang(l)}>
+          <span className="long">{LANG_NAMES[l]}</span>
+          <span className="short">{l.toUpperCase()}</span>
+        </button>
+      ))}
+    </div>
+  );
 }

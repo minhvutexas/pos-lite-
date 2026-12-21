@@ -1,4 +1,5 @@
 import { PHONE_GATE_CSS, PHONE_GATE_TEXT, PHONE_GATE_TITLE } from "./phoneGateStyle";
+import { t } from "../i18n/lang";
 
 /**
  * Shown instead of the app on a phone: POS UniJV is laid out for a PC or a tablet.
@@ -11,10 +12,10 @@ export function PhoneGate() {
       <div className="phone-gate-device" aria-hidden="true">
         <span className="phone-gate-rail" />
       </div>
-      <h1>{PHONE_GATE_TITLE}</h1>
-      <p>{PHONE_GATE_TEXT}</p>
+      <h1>{t(PHONE_GATE_TITLE)}</h1>
+      <p>{t(PHONE_GATE_TEXT)}</p>
       <p className="phone-gate-address">
-        Go to <b>{window.location.host}</b>
+        {t("Go to")} <b>{window.location.host}</b>
       </p>
     </main>
   );

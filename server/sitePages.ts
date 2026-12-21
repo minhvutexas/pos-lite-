@@ -1,4 +1,5 @@
 import type { SalonRecord } from "./salons";
+import { LANG_NAMES, translate, type Lang, type Vars } from "../src/i18n/i18n";
 
 /**
  * The public pages around the app: the introduction (landing) page, salon sign-up, and the
@@ -46,20 +47,32 @@ const BASE_CSS = `
   .hint { display: block; font-size: 0.82rem; color: var(--muted); margin-top: 6px; font-weight: 400; }
   .error { background: #fef2f2; color: var(--bad); border: 1px solid #fecaca; border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; margin: 0 0 16px; }
   .notice { background: var(--accent-soft); color: #4c1d95; border-radius: 10px; padding: 10px 12px; font-size: 0.9rem; margin: 0 0 16px; }
+  .lang-link { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line);
+    background: #fff; font-size: 0.88rem; font-weight: 600; text-decoration: none; color: var(--ink-2); white-space: nowrap; }
+  .lang-link:hover { border-color: #d4d4d8; }
+  .box-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 `;
+
+/** A link that switches this device to the other language, then comes back to `next`. */
+export function langLink(lang: Lang, next: string): string {
+  const other: Lang = lang === "vi" ? "en" : "vi";
+  return `<a class="lang-link" href="/lang?set=${other}&amp;next=${encodeURIComponent(next)}" lang="${other}" hreflang="${other}"><span aria-hidden="true">🌐</span>${LANG_NAMES[other]}</a>`;
+}
+
+const tr = (lang: Lang) => (text: string, vars?: Vars) => translate(lang, text, vars);
 
 /**
  * Cloudflare's "Email Address Obfuscation" replaces email addresses with a script that writes
  * them back in. These pages allow no scripts (see html() in http.ts), so the addresses showed up
  * blank. The email_off comments around the body tell Cloudflare to leave them alone.
  */
-function page(title: string, body: string, extraCss = "", { index = false } = {}): string {
+function page(title: string, body: string, extraCss = "", { index = false, lang = "en" as Lang } = {}): string {
   return `<!doctype html>
-<html lang="en">
+<html lang="${lang}">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-${index ? `<meta name="description" content="A simple point-of-sale for nail salons. Tickets, turns, checkout, gift cards and reports in the browser on a PC or tablet." />` : `<meta name="robots" content="noindex" />`}
+${index ? `<meta name="description" content="${esc(translate(lang, "A simple point-of-sale for nail salons. Tickets, turns, checkout, gift cards and reports in the browser on a PC or tablet."))}" />` : `<meta name="robots" content="noindex" />`}
 <link rel="icon" href="${ICON}" />
 <title>${esc(title)}</title>
 <style>${BASE_CSS}${extraCss}</style>
@@ -175,20 +188,32 @@ const FEATURES: [string, string, string][] = [
   ["🖨️", "Receipts", "Print to the receipt printer at the front desk or from the browser, and turn on auto-print after each sale."],
 ];
 
-export function landingPage({ signupOpen, contact }: { signupOpen: boolean; contact: Contact }): string {
+const FAQ: [string, string][] = [
+  ["Do I need to install anything?", "No. Open the address in Chrome, Edge or Safari on the front-desk computer or a tablet and sign in. You can add it to the home screen of a tablet."],
+  ["Can I use it on my phone?", "No. The register needs a bigger screen, so it works on a computer or a tablet (iPad, Android tablet, Windows tablet)."],
+  ["Why do I have to wait after signing up?", "We look at every new salon before switching it on, to keep the service safe for everyone. Send us the screenshot from your sign-up page by email or text, and we will turn your salon on."],
+  ["Can several devices use it at once?", "Yes. The front desk, a second register and the check-in tablet all see the same tickets as they change."],
+  ["Does it work with my receipt printer?", "Yes. Receipts print from the browser's print dialog to any printer the computer can use, and can print on their own after each sale."],
+  ["Who can see my salon's data?", "Only accounts you create for your salon. Every salon has its own separate data and sign-in, and reports and settings need your manager PIN."],
+  ["Can I move my customers over?", "Contact us and we will help you bring your customer list over."],
+];
+
+export function landingPage({ signupOpen, contact, lang = "en" }: { signupOpen: boolean; contact: Contact; lang?: Lang }): string {
+  const t = tr(lang);
   const signUp = signupOpen
-    ? `<a class="btn primary" href="/signup">Sign up free <span aria-hidden="true">→</span></a>`
-    : `<a class="btn primary" href="mailto:${esc(contact.email)}">Contact us</a>`;
+    ? `<a class="btn primary" href="/signup">${t("Sign up free")} <span aria-hidden="true">→</span></a>`
+    : `<a class="btn primary" href="mailto:${esc(contact.email)}">${t("Contact us")}</a>`;
   const body = `
 <header class="top">
   <div class="wrap">
     <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
-    <nav aria-label="Main">
-      <a class="link opt" href="#features">Features</a>
-      <a class="link opt" href="#how">How it works</a>
-      <a class="link opt" href="#faq">Questions</a>
-      <a class="link" href="/login">Sign in</a>
-      ${signupOpen ? `<a class="btn primary" href="/signup">Sign up free</a>` : ""}
+    <nav aria-label="${t("Main")}">
+      <a class="link opt" href="#features">${t("Features")}</a>
+      <a class="link opt" href="#how">${t("How it works")}</a>
+      <a class="link opt" href="#faq">${t("Questions")}</a>
+      ${langLink(lang, "/")}
+      <a class="link" href="/login">${t("Sign in")}</a>
+      ${signupOpen ? `<a class="btn primary" href="/signup">${t("Sign up free")}</a>` : ""}
     </nav>
   </div>
 </header>
@@ -197,31 +222,31 @@ export function landingPage({ signupOpen, contact }: { signupOpen: boolean; cont
 <section>
   <div class="wrap hero">
     <div>
-      <span class="eyebrow">For nail salons</span>
-      <h1>The front desk for your nail salon, in a browser</h1>
-      <p class="lead">Check customers in, give out turns fairly, check out with tips and split payments, and see the day's numbers. It runs on the PC or tablet you already have.</p>
-      <div class="actions">${signUp}<a class="btn" href="/login">Sign in</a></div>
-      <p class="small">Nothing to install and no new machine to buy. Works on a computer or tablet.</p>
+      <span class="eyebrow">${t("For nail salons")}</span>
+      <h1>${t("The front desk for your nail salon, in a browser")}</h1>
+      <p class="lead">${t("Check customers in, give out turns fairly, check out with tips and split payments, and see the day's numbers. It runs on the PC or tablet you already have.")}</p>
+      <div class="actions">${signUp}<a class="btn" href="/login">${t("Sign in")}</a></div>
+      <p class="small">${t("Nothing to install and no new machine to buy. Works on a computer or tablet.")}</p>
     </div>
-    <div class="mock" role="img" aria-label="The Register screen: waiting tickets, tickets in service, and the turn list">
+    <div class="mock" role="img" aria-label="${t("The Register screen: waiting tickets, tickets in service, and the turn list")}">
       <div class="side">
         <b><i></i>POS UniJV</b>
-        <span class="on">🧾 Register</span><span>📲 Check-in</span><span>👥 Customers</span><span>🎁 Gift cards</span><span>📊 Reports</span><span>⚙️ Settings</span>
+        <span class="on">🧾 ${t("Register")}</span><span>📲 ${t("Check-in")}</span><span>👥 ${t("Customers")}</span><span>🎁 ${t("Gift cards")}</span><span>📊 ${t("Reports")}</span><span>⚙️ ${t("Settings")}</span>
       </div>
       <div class="body">
         <div class="col">
-          <small>Waiting · 2</small>
+          <small>${t("Waiting")} · 2</small>
           <div class="tk"><b>#14 Jenny <span>$45</span></b><p>Deluxe Pedicure</p><span class="chip" style="background:#7c3aed">Kim</span></div>
-          <div class="tk"><b>#15 Walk-in <span>$35</span></b><p>Gel Manicure</p><span class="chip" style="background:#0891b2">Linh</span></div>
+          <div class="tk"><b>#15 ${t("Walk-in")} <span>$35</span></b><p>Gel Manicure</p><span class="chip" style="background:#0891b2">Linh</span></div>
         </div>
         <div class="col">
-          <small>In service · 2</small>
+          <small>${t("In service")} · 2</small>
           <div class="tk"><b>#12 Maria <span>$85</span></b><p>Acrylic Full Set, Design</p><span class="chip" style="background:#e11d48">Anna</span></div>
           <div class="tk"><b>#13 Lisa <span>$30</span></b><p>Classic Pedicure</p><span class="chip" style="background:#ea580c">Tony</span></div>
-          <div class="pay">Check out #12 · $85.00</div>
+          <div class="pay">${t("Check out #{n}", { n: 12 })} · $85.00</div>
         </div>
         <div class="col turns">
-          <small>Turns</small>
+          <small>${t("Turns")}</small>
           <div class="turn"><span><i style="background:#16a34a"></i>Vy</span><b>1</b></div>
           <div class="turn"><span><i style="background:#0891b2"></i>Linh</span><b>1½</b></div>
           <div class="turn"><span><i style="background:#7c3aed"></i>Kim</span><b>2</b></div>
@@ -235,24 +260,24 @@ export function landingPage({ signupOpen, contact }: { signupOpen: boolean; cont
 
 <section class="alt">
   <div class="wrap">
-    <h2>Is it right for your salon?</h2>
-    <p class="sub">POS UniJV is made for small and mid-size nail salons that want something simple.</p>
+    <h2>${t("Is it right for your salon?")}</h2>
+    <p class="sub">${t("POS UniJV is made for small and mid-size nail salons that want something simple.")}</p>
     <div class="fit">
       <div class="card">
-        <h3>A good fit if your salon</h3>
+        <h3>${t("A good fit if your salon")}</h3>
         <ul>
-          <li>Keeps turns on paper or a whiteboard today</li>
-          <li>Wants tickets, tips and commission in one place</li>
-          <li>Has a PC or tablet at the front desk</li>
-          <li>Wants a check-in tablet at the door</li>
+          <li>${t("Keeps turns on paper or a whiteboard today")}</li>
+          <li>${t("Wants tickets, tips and commission in one place")}</li>
+          <li>${t("Has a PC or tablet at the front desk")}</li>
+          <li>${t("Wants a check-in tablet at the door")}</li>
         </ul>
       </div>
       <div class="card no">
-        <h3>Maybe not yet if you need</h3>
+        <h3>${t("Maybe not yet if you need")}</h3>
         <ul>
-          <li>Online booking for customers</li>
-          <li>Card payments taken inside the app (use your card terminal as usual)</li>
-          <li>To run it on a phone (it is made for bigger screens)</li>
+          <li>${t("Online booking for customers")}</li>
+          <li>${t("Card payments taken inside the app (use your card terminal as usual)")}</li>
+          <li>${t("To run it on a phone (it is made for bigger screens)")}</li>
         </ul>
       </div>
     </div>
@@ -261,46 +286,40 @@ export function landingPage({ signupOpen, contact }: { signupOpen: boolean; cont
 
 <section id="features">
   <div class="wrap">
-    <h2>Everything the front desk needs</h2>
-    <p class="sub">One screen for the whole day, from check-in to the closing report.</p>
+    <h2>${t("Everything the front desk needs")}</h2>
+    <p class="sub">${t("One screen for the whole day, from check-in to the closing report.")}</p>
     <div class="grid">
-      ${FEATURES.map(([ic, t, d]) => `<div class="feat"><div class="ic" aria-hidden="true">${ic}</div><h3>${esc(t)}</h3><p>${esc(d)}</p></div>`).join("\n      ")}
+      ${FEATURES.map(([ic, title, d]) => `<div class="feat"><div class="ic" aria-hidden="true">${ic}</div><h3>${esc(t(title))}</h3><p>${esc(t(d))}</p></div>`).join("\n      ")}
     </div>
     <div class="card private">
       <span class="ic" aria-hidden="true">🔒</span>
-      <div><h3>Your salon's data stays yours</h3><p style="margin:0;color:var(--muted)">Each salon gets its own private space with its own accounts. Reports and settings also need your manager PIN.</p></div>
+      <div><h3>${t("Your salon's data stays yours")}</h3><p style="margin:0;color:var(--muted)">${t("Each salon gets its own private space with its own accounts. Reports and settings also need your manager PIN.")}</p></div>
     </div>
   </div>
 </section>
 
 <section id="how" class="alt">
   <div class="wrap">
-    <h2>Start in 3 steps</h2>
-    <p class="sub">Most salons are ready the same day.</p>
+    <h2>${t("Start in 3 steps")}</h2>
+    <p class="sub">${t("Most salons are ready the same day.")}</p>
     <div class="steps">
-      <div class="card"><div class="n">1</div><h3>Sign up</h3><p>Enter your salon's name, your contact details, a username and a password. You get your salon ID right away.</p></div>
-      <div class="card"><div class="n">2</div><h3>Send us a screenshot</h3><p>Email or text us a screenshot of your sign-up page. We switch your salon on, usually within one business day.</p></div>
-      <div class="card"><div class="n">3</div><h3>Set up and go</h3><p>Sign in with your salon ID, add your services and technicians in Settings, and start your first ticket.</p></div>
+      <div class="card"><div class="n">1</div><h3>${t("Sign up")}</h3><p>${t("Enter your salon's name, your contact details, a username and a password. You get your salon ID right away.")}</p></div>
+      <div class="card"><div class="n">2</div><h3>${t("Send us a screenshot")}</h3><p>${t("Email or text us a screenshot of your sign-up page. We switch your salon on, usually within one business day.")}</p></div>
+      <div class="card"><div class="n">3</div><h3>${t("Set up and go")}</h3><p>${t("Sign in with your salon ID, add your services and technicians in Settings, and start your first ticket.")}</p></div>
     </div>
   </div>
 </section>
 
 <section id="faq">
   <div class="wrap faq">
-    <h2>Questions</h2>
-    <details><summary>Do I need to install anything?</summary><p>No. Open the address in Chrome, Edge or Safari on the front-desk computer or a tablet and sign in. You can add it to the home screen of a tablet.</p></details>
-    <details><summary>Can I use it on my phone?</summary><p>No. The register needs a bigger screen, so it works on a computer or a tablet (iPad, Android tablet, Windows tablet).</p></details>
-    <details><summary>Why do I have to wait after signing up?</summary><p>We look at every new salon before switching it on, to keep the service safe for everyone. Send us the screenshot from your sign-up page by email or text, and we will turn your salon on.</p></details>
-    <details><summary>Can several devices use it at once?</summary><p>Yes. The front desk, a second register and the check-in tablet all see the same tickets as they change.</p></details>
-    <details><summary>Does it work with my receipt printer?</summary><p>Yes. Receipts print from the browser's print dialog to any printer the computer can use, and can print on their own after each sale.</p></details>
-    <details><summary>Who can see my salon's data?</summary><p>Only accounts you create for your salon. Every salon has its own separate data and sign-in, and reports and settings need your manager PIN.</p></details>
-    <details><summary>Can I move my customers over?</summary><p>Contact us and we will help you bring your customer list over.</p></details>
+    <h2>${t("Questions")}</h2>
+    ${FAQ.map(([q, a]) => `<details><summary>${esc(t(q))}</summary><p>${esc(t(a))}</p></details>`).join("\n    ")}
   </div>
 </section>
 
 <section class="cta alt">
   <div class="wrap">
-    <div><h2>Try it in your salon</h2><p>${signupOpen ? "Sign up in a few minutes. No credit card needed." : "Contact us to get your salon set up."}</p></div>
+    <div><h2>${t("Try it in your salon")}</h2><p>${signupOpen ? t("Sign up in a few minutes. No credit card needed.") : t("Contact us to get your salon set up.")}</p></div>
     ${signUp}
   </div>
 </section>
@@ -308,11 +327,11 @@ export function landingPage({ signupOpen, contact }: { signupOpen: boolean; cont
 
 <footer>
   <div class="wrap">
-    <div>Questions? <a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a> · <a href="${telHref(contact.phone)}">${esc(contact.phone)}</a></div>
-    <div class="links"><a href="https://giftcards.unijv.com/">Gift Card POS</a><a href="/login">Sign in</a>${signupOpen ? `<a href="/signup">Sign up</a>` : ""}<span>© ${new Date().getFullYear()} UniJV</span></div>
+    <div>${t("Questions?")} <a href="mailto:${esc(contact.email)}">${esc(contact.email)}</a> · <a href="${telHref(contact.phone)}">${esc(contact.phone)}</a></div>
+    <div class="links"><a href="https://giftcards.unijv.com/">Gift Card POS</a><a href="/login">${t("Sign in")}</a>${signupOpen ? `<a href="/signup">${t("Sign up")}</a>` : ""}<span>© ${new Date().getFullYear()} UniJV</span></div>
   </div>
 </footer>`;
-  return page("POS UniJV · Point of sale for nail salons", body, LANDING_CSS, { index: true });
+  return page(`POS UniJV · ${t("Point of sale for nail salons")}`, body, LANDING_CSS, { index: true, lang });
 }
 
 // --- Forms (sign-up, sign-in) -------------------------------------------------------------
@@ -349,65 +368,70 @@ const FORM_CSS = `
 
 export type SignUpValues = Partial<Record<"salonName" | "ownerName" | "email" | "phone" | "username", string>>;
 
-export function signupPage({ values = {}, error }: { values?: SignUpValues; error?: string }): string {
+export function signupPage({ values = {}, error, lang = "en" }: { values?: SignUpValues; error?: string; lang?: Lang }): string {
+  const t = tr(lang);
   const v = (k: keyof SignUpValues) => esc(values[k] ?? "");
   const body = `
 <div class="box">
-  <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
+  <div class="box-top"><a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>${langLink(lang, "/signup")}</div>
   <form method="post" action="/signup" novalidate>
-    <h1>Create your salon account</h1>
-    <p class="sub">Point of sale for your nail salon. Free to start.</p>
-    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+    <h1>${t("Create your salon account")}</h1>
+    <p class="sub">${t("Point of sale for your nail salon. Free to start.")}</p>
+    ${error ? `<p class="error" role="alert">${esc(t(error))}</p>` : ""}
     <fieldset>
-      <legend>Your salon</legend>
-      <label>Salon name<input name="salonName" required maxlength="80" autocomplete="organization" value="${v("salonName")}" ${error ? "" : "autofocus"} /></label>
+      <legend>${t("Your salon")}</legend>
+      <label>${t("Salon name")}<input name="salonName" required maxlength="80" autocomplete="organization" value="${v("salonName")}" ${error ? "" : "autofocus"} /></label>
     </fieldset>
     <fieldset>
-      <legend>You</legend>
+      <legend>${t("You")}</legend>
       <div class="row">
-        <label>Your name<input name="ownerName" required maxlength="80" autocomplete="name" value="${v("ownerName")}" /></label>
-        <label>Phone <span class="hint" style="display:inline">(optional)</span><input name="phone" type="tel" maxlength="30" autocomplete="tel" value="${v("phone")}" /></label>
+        <label>${t("Your name")}<input name="ownerName" required maxlength="80" autocomplete="name" value="${v("ownerName")}" /></label>
+        <label>${t("Phone")} <span class="hint" style="display:inline">${t("(optional)")}</span><input name="phone" type="tel" maxlength="30" autocomplete="tel" value="${v("phone")}" /></label>
       </div>
-      <label>Email<input name="email" type="email" required maxlength="120" autocomplete="email" value="${v("email")}" />
-        <span class="hint">We write to you here when your salon is turned on.</span></label>
+      <label>${t("Email")}<input name="email" type="email" required maxlength="120" autocomplete="email" value="${v("email")}" />
+        <span class="hint">${t("We write to you here when your salon is turned on.")}</span></label>
     </fieldset>
     <fieldset>
-      <legend>Your sign-in</legend>
-      <label>Username<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" value="${v("username")}" />
-        <span class="hint">You sign in with your salon ID (we give you one next), this username and your password.</span></label>
+      <legend>${t("Your sign-in")}</legend>
+      <label>${t("Username")}<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" value="${v("username")}" />
+        <span class="hint">${t("You sign in with your salon ID (we give you one next), this username and your password.")}</span></label>
       <div class="row">
-        <label>Password<input name="password" type="password" required minlength="8" autocomplete="new-password" /><span class="hint">At least 8 characters.</span></label>
-        <label>Manager PIN<input name="pin" type="password" required inputmode="numeric" pattern="\\d{4,8}" maxlength="8" autocomplete="off" /><span class="hint">4–8 digits. Opens reports and settings.</span></label>
+        <label>${t("Password")}<input name="password" type="password" required minlength="8" autocomplete="new-password" /><span class="hint">${t("At least 8 characters.")}</span></label>
+        <label>${t("Manager PIN")}<input name="pin" type="password" required inputmode="numeric" pattern="\\d{4,8}" maxlength="8" autocomplete="off" /><span class="hint">${t("4–8 digits. Opens reports and settings.")}</span></label>
       </div>
     </fieldset>
-    <div class="trap" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off" /></label></div>
-    <button class="btn primary" type="submit">Create salon account</button>
-    <p class="alt-link">Already have an account? <a href="/login">Sign in</a></p>
+    <div class="trap" aria-hidden="true"><label>${t("Leave this empty")}<input name="website" tabindex="-1" autocomplete="off" /></label></div>
+    <button class="btn primary" type="submit">${t("Create salon account")}</button>
+    <p class="alt-link">${t("Already have an account?")} <a href="/login">${t("Sign in")}</a></p>
   </form>
 </div>`;
-  return page("Sign up · POS UniJV", body, FORM_CSS);
+  return page(`${t("Sign up")} · POS UniJV`, body, FORM_CSS, { lang });
 }
 
-export function signupDonePage(record: Pick<SalonRecord, "name" | "id" | "username" | "email">, contact: Contact): string {
+export function signupDonePage(record: Pick<SalonRecord, "name" | "id" | "username" | "email">, contact: Contact, lang: Lang = "en"): string {
+  const t = tr(lang);
   const subject = encodeURIComponent(`POS UniJV sign-up: ${record.name} (${record.id})`);
   const smsBody = encodeURIComponent(`POS UniJV sign-up: ${record.name}, salon ID ${record.id}`);
   const body = `
 <div class="box">
   <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
   <div class="panel">
-    <h1>Thanks! One more step</h1>
+    <h1>${t("Thanks! One more step")}</h1>
     <div class="next">
-      <b>📸 Take a screenshot of this page and send it to us</b>
-      <p>Email it to <a href="mailto:${esc(contact.email)}?subject=${subject}">${esc(contact.email)}</a> or text it to <a href="sms:${esc(smsNumber(contact.phone))}?&amp;body=${smsBody}">${esc(contact.phone)}</a>. We turn your salon on after we get it, usually within one business day.</p>
+      <b>📸 ${t("Take a screenshot of this page and send it to us")}</b>
+      <p>${t("Email it to {email} or text it to {phone}. We turn your salon on after we get it, usually within one business day.", {
+        email: `<a href="mailto:${esc(contact.email)}?subject=${subject}">${esc(contact.email)}</a>`,
+        phone: `<a href="sms:${esc(smsNumber(contact.phone))}?&amp;body=${smsBody}">${esc(contact.phone)}</a>`,
+      })}</p>
     </div>
-    <p class="id-label">Your salon ID</p>
+    <p class="id-label">${t("Your salon ID")}</p>
     <p class="id-big">${esc(record.id)}</p>
-    <dl><dt>Salon</dt><dd>${esc(record.name)}</dd><dt>Salon ID</dt><dd>${esc(record.id)}</dd><dt>Username</dt><dd>${esc(record.username)}</dd><dt>Email</dt><dd>${esc(record.email)}</dd></dl>
-    <p>Keep this screenshot. Everyone at your salon types the salon ID to sign in. Once your salon is on, sign in on a computer or tablet with your salon ID, username and password.</p>
-    <a class="btn" href="/">Back to home</a>
+    <dl><dt>${t("Salon")}</dt><dd>${esc(record.name)}</dd><dt>${t("Salon ID")}</dt><dd>${esc(record.id)}</dd><dt>${t("Username")}</dt><dd>${esc(record.username)}</dd><dt>${t("Email")}</dt><dd>${esc(record.email)}</dd></dl>
+    <p>${t("Keep this screenshot. Everyone at your salon types the salon ID to sign in. Once your salon is on, sign in on a computer or tablet with your salon ID, username and password.")}</p>
+    <a class="btn" href="/">${t("Back to home")}</a>
   </div>
 </div>`;
-  return page("Thanks · POS UniJV", body, FORM_CSS);
+  return page(`${t("Thanks")} · POS UniJV`, body, FORM_CSS, { lang });
 }
 
 /** A US number like (346) 672-9523 as +13466729523, for sms: links. */
@@ -418,45 +442,48 @@ function smsNumber(phone: string): string {
 }
 
 /** Sign-in with a salon ID, username and password. */
-export function salonLoginPage({ next, error, notice, salonId = "", username = "", signupOpen }: {
-  next: string; error?: string; notice?: string; salonId?: string; username?: string; signupOpen: boolean;
+export function salonLoginPage({ next, error, notice, salonId = "", username = "", signupOpen, lang = "en" }: {
+  next: string; error?: string; notice?: string; salonId?: string; username?: string; signupOpen: boolean; lang?: Lang;
 }): string {
+  const t = tr(lang);
+  const here = next === "/" ? "/login" : `/login?next=${encodeURIComponent(next)}`;
   const focus = !salonId ? "salon" : !username ? "user" : "pass";
   const body = `
 <div class="box narrow">
-  <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
+  <div class="box-top"><a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>${langLink(lang, here)}</div>
   <form method="post" action="/login">
-    <h1>Sign in</h1>
-    <p class="sub">Use your salon ID, username and password.</p>
-    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
+    <h1>${t("Sign in")}</h1>
+    <p class="sub">${t("Use your salon ID, username and password.")}</p>
+    ${error ? `<p class="error" role="alert">${esc(t(error))}</p>` : ""}
     ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
     <input type="hidden" name="next" value="${esc(next)}" />
-    <label>Salon ID<input name="salon" required placeholder="00001" autocapitalize="none" spellcheck="false" autocomplete="organization" value="${esc(salonId)}" ${focus === "salon" ? "autofocus" : ""} /></label>
-    <label>Username<input name="username" required autocapitalize="none" spellcheck="false" autocomplete="username" value="${esc(username)}" ${focus === "user" ? "autofocus" : ""} /></label>
-    <label>Password<input name="password" type="password" required autocomplete="current-password" ${focus === "pass" ? "autofocus" : ""} /></label>
-    <button class="btn primary" type="submit">Sign in</button>
-    ${signupOpen ? `<p class="alt-link">New salon? <a href="/signup">Create an account</a></p>` : ""}
+    <label>${t("Salon ID")}<input name="salon" required placeholder="00001" autocapitalize="none" spellcheck="false" autocomplete="organization" value="${esc(salonId)}" ${focus === "salon" ? "autofocus" : ""} /></label>
+    <label>${t("Username")}<input name="username" required autocapitalize="none" spellcheck="false" autocomplete="username" value="${esc(username)}" ${focus === "user" ? "autofocus" : ""} /></label>
+    <label>${t("Password")}<input name="password" type="password" required autocomplete="current-password" ${focus === "pass" ? "autofocus" : ""} /></label>
+    <button class="btn primary" type="submit">${t("Sign in")}</button>
+    ${signupOpen ? `<p class="alt-link">${t("New salon?")} <a href="/signup">${t("Create an account")}</a></p>` : ""}
   </form>
 </div>`;
-  return page("Sign in · POS UniJV", body, FORM_CSS);
+  return page(`${t("Sign in")} · POS UniJV`, body, FORM_CSS, { lang });
 }
 
 // --- Site owner pages ---------------------------------------------------------------------
 
-export function ownerLoginPage({ error, username = "" }: { error?: string; username?: string }): string {
+export function ownerLoginPage({ error, username = "", lang = "en" }: { error?: string; username?: string; lang?: Lang }): string {
+  const t = tr(lang);
   const body = `
 <div class="box narrow">
-  <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>
+  <div class="box-top"><a class="brand" href="/"><span class="logo">U</span>POS UniJV</a>${langLink(lang, "/admin")}</div>
   <form method="post" action="/admin/login">
-    <h1>Site owner sign-in</h1>
-    <p class="sub">Approve and manage salons.</p>
-    ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ""}
-    <label>Username<input name="username" required autocapitalize="none" spellcheck="false" autocomplete="username" value="${esc(username)}" ${username ? "" : "autofocus"} /></label>
-    <label>Password<input name="password" type="password" required autocomplete="current-password" ${username ? "autofocus" : ""} /></label>
-    <button class="btn primary" type="submit">Sign in</button>
+    <h1>${t("Site owner sign-in")}</h1>
+    <p class="sub">${t("Approve and manage salons.")}</p>
+    ${error ? `<p class="error" role="alert">${esc(t(error))}</p>` : ""}
+    <label>${t("Username")}<input name="username" required autocapitalize="none" spellcheck="false" autocomplete="username" value="${esc(username)}" ${username ? "" : "autofocus"} /></label>
+    <label>${t("Password")}<input name="password" type="password" required autocomplete="current-password" ${username ? "autofocus" : ""} /></label>
+    <button class="btn primary" type="submit">${t("Sign in")}</button>
   </form>
 </div>`;
-  return page("Site owner · POS UniJV", body, FORM_CSS);
+  return page(`${t("Site owner")} · POS UniJV`, body, FORM_CSS, { lang });
 }
 
 const ADMIN_CSS = `
@@ -492,46 +519,47 @@ const ACTIONS: Record<SalonRecord["status"], [string, string, boolean][]> = {
   rejected: [["approve", "Approve", true]],
 };
 
-export function ownerPage({ salons, owner, notice, signupOpen }: { salons: SalonRecord[]; owner: string; notice?: string; signupOpen: boolean }): string {
-  const fmtDate = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+export function ownerPage({ salons, owner, notice, signupOpen, lang = "en" }: { salons: SalonRecord[]; owner: string; notice?: string; signupOpen: boolean; lang?: Lang }): string {
+  const t = tr(lang);
+  const fmtDate = (iso: string) => new Date(iso).toLocaleString(lang === "vi" ? "vi-VN" : "en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
   const row = (s: SalonRecord) => `
       <tr>
         <td><b>${esc(s.name)}</b><small>ID: ${esc(s.id)}</small></td>
         <td>${esc(s.ownerName || "—")}<small>${s.email ? `<a href="mailto:${esc(s.email)}">${esc(s.email)}</a>` : ""}${s.phone ? ` · ${esc(s.phone)}` : ""}</small></td>
         <td>${esc(s.username || "—")}</td>
         <td>${esc(fmtDate(s.createdAt))}</td>
-        <td><span class="st ${s.status}">${STATUS_LABEL[s.status]}</span></td>
+        <td><span class="st ${s.status}">${t(STATUS_LABEL[s.status])}</span></td>
         <td><div class="acts">${ACTIONS[s.status].map(([action, label, primary]) => `
-          <form method="post" action="/admin/salons"><input type="hidden" name="id" value="${esc(s.id)}" /><input type="hidden" name="action" value="${action}" /><button class="btn${primary ? " primary" : ""}" type="submit">${label}</button></form>`).join("")}
+          <form method="post" action="/admin/salons"><input type="hidden" name="id" value="${esc(s.id)}" /><input type="hidden" name="action" value="${action}" /><button class="btn${primary ? " primary" : ""}" type="submit">${t(label)}</button></form>`).join("")}
         </div></td>
       </tr>`;
   const table = (list: SalonRecord[], empty: string) => `
   <div class="table">${list.length ? `
     <table>
-      <thead><tr><th>Salon</th><th>Owner</th><th>Username</th><th>Signed up</th><th>Status</th><th>Actions</th></tr></thead>
+      <thead><tr><th>${t("Salon")}</th><th>${t("Owner")}</th><th>${t("Username")}</th><th>${t("Signed up")}</th><th>${t("Status")}</th><th>${t("Actions")}</th></tr></thead>
       <tbody>${list.map(row).join("")}
       </tbody>
-    </table>` : `<p class="empty">${empty}</p>`}
+    </table>` : `<p class="empty">${t(empty)}</p>`}
   </div>`;
   const pending = salons.filter((s) => s.status === "pending").sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const others = salons.filter((s) => s.status !== "pending").sort((a, b) => a.name.localeCompare(b.name));
   const body = `
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a><span style="color:var(--muted)">· Site owner</span>
-    <form method="post" action="/admin/logout"><button class="btn" type="submit">Sign out ${esc(owner)}</button></form>
+    <a class="brand" href="/"><span class="logo">U</span>POS UniJV</a><span style="color:var(--muted)">· ${t("Site owner")}</span>
+    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">${langLink(lang, "/admin")}<form method="post" action="/admin/logout"><button class="btn" type="submit">${t("Sign out {name}", { name: esc(owner) })}</button></form></div>
   </div>
 </header>
 <main>
   <div class="wrap">
-    <h1>Salons</h1>
-    <p class="sub">${salons.filter((s) => s.status === "active").length} on · ${pending.length} waiting for you · sign-ups are ${signupOpen ? "open" : "closed (POS_SIGNUP=off)"}</p>
-    ${notice ? `<p class="notice" role="status">${esc(notice)}</p>` : ""}
-    <h2>Waiting for approval</h2>
+    <h1>${t("Salons")}</h1>
+    <p class="sub">${t("{on} on · {waiting} waiting for you", { on: salons.filter((s) => s.status === "active").length, waiting: pending.length })} · ${signupOpen ? t("sign-ups are open") : t("sign-ups are closed (POS_SIGNUP=off)")}</p>
+    ${notice ? `<p class="notice" role="status">${esc(t(notice))}</p>` : ""}
+    <h2>${t("Waiting for approval")}</h2>
     ${table(pending, "No new sign-ups.")}
-    <h2>All other salons</h2>
+    <h2>${t("All other salons")}</h2>
     ${table(others, "No salons yet.")}
   </div>
 </main>`;
-  return page("Salons · POS UniJV", body, ADMIN_CSS);
+  return page(`${t("Salons")} · POS UniJV`, body, ADMIN_CSS, { lang });
 }

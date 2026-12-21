@@ -77,6 +77,34 @@ describe("public site", () => {
     expect((await get("/api/state")).status).toBe(401);
   });
 
+  it("switches the site pages to Vietnamese and remembers it on this device", async () => {
+    await start();
+    const sw = await get("/lang?set=vi&next=%2Fsignup");
+    expect(sw.status).toBe(303);
+    expect(sw.headers.get("location")).toBe("/signup");
+    const set = sw.headers.getSetCookie().join("; ");
+    expect(set).toContain("pos_lang=vi");
+    expect(set).not.toContain("HttpOnly"); // the app reads it too
+    const cookie = cookiesOf(sw);
+
+    const signup = await (await get("/signup", cookie)).text();
+    expect(signup).toContain('<html lang="vi">');
+    expect(signup).toContain("Tạo tài khoản cho tiệm");
+    expect(signup).toContain('href="/lang?set=en&amp;next=%2Fsignup"');
+    expect(await (await get("/", cookie)).text()).toContain("Quầy tính tiền cho tiệm nail");
+    expect(await (await get("/login", cookie)).text()).toContain("Dùng mã tiệm, tên đăng nhập và mật khẩu.");
+    // Errors too.
+    const wrong = await (await form("/login", { salon: "99999", username: "x", password: "y", next: "/" }, cookie)).text();
+    expect(wrong).toContain("Sai mã tiệm, tên đăng nhập hoặc mật khẩu.");
+
+    // A browser set to Vietnamese gets it without choosing; English stays the default.
+    const viBrowser = await fetch(base + "/", { headers: { "accept-language": "vi-VN,vi;q=0.9" } });
+    expect(await viBrowser.text()).toContain('<html lang="vi">');
+    expect(await (await get("/")).text()).toContain('<html lang="en">');
+    // Only same-site paths to go back to.
+    expect((await get("/lang?set=vi&next=//evil.example")).headers.get("location")).toBe("/");
+  });
+
   it("hides sign-up when POS_SIGNUP=off", async () => {
     await start(false);
     expect(await (await get("/")).text()).not.toContain('href="/signup"');

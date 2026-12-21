@@ -5,6 +5,7 @@ import { turnOrder } from "../domain/turns";
 import type { Ticket } from "../domain/types";
 import { newId, nowIso, useStore } from "../state/store";
 import { elapsed, Modal, StaffChip, useNow } from "../ui/common";
+import { customerLabel, t } from "../i18n/lang";
 import { Checkout } from "./Checkout";
 import { Receipt } from "./Receipt";
 
@@ -32,26 +33,26 @@ export function Register() {
     <div className="register">
       <section className="panel tickets-panel">
         <div className="panel-head">
-          <h2>Tickets <span className="badge">{open.length}</span></h2>
-          <button className="btn primary" onClick={newTicket}>+ New</button>
+          <h2>{t("Tickets")} <span className="badge">{open.length}</span></h2>
+          <button className="btn primary" onClick={newTicket}>{t("+ New")}</button>
         </div>
-        {open.length === 0 && <p className="empty">No open tickets. Tap <b>+ New</b> or check a customer in.</p>}
+        {open.length === 0 && <p className="empty">{t("No open tickets. Tap + New or check a customer in.")}</p>}
         <div className="ticket-list">
-          {open.map((t) => (
-            <button key={t.id} className={`ticket-card ${t.id === selectedId ? "active" : ""}`} onClick={() => setSelectedId(t.id)}>
+          {open.map((tk) => (
+            <button key={tk.id} className={`ticket-card ${tk.id === selectedId ? "active" : ""}`} onClick={() => setSelectedId(tk.id)}>
               <div className="row between">
-                <b>#{t.number} {t.customerName}</b>
-                <span className="muted small">{elapsed(t.createdAt, now)}</span>
+                <b>#{tk.number} {customerLabel(tk.customerName)}</b>
+                <span className="muted small">{elapsed(tk.createdAt, now)}</span>
               </div>
               <div className="chips">
-                {t.lines.length === 0 ? <span className="muted small">No services</span> :
-                  [...new Set(t.lines.map((l) => l.staffId))].map((s) => <StaffChip key={s ?? "none"} staffId={s} />)}
+                {tk.lines.length === 0 ? <span className="muted small">{t("No services")}</span> :
+                  [...new Set(tk.lines.map((l) => l.staffId))].map((s) => <StaffChip key={s ?? "none"} staffId={s} />)}
               </div>
               <div className="row between small">
-                <span className={`status ${t.lines.some((l) => l.staffId) ? "in-service" : "waiting"}`}>
-                  {t.lines.some((l) => l.staffId) ? "In service" : "Waiting"}
+                <span className={`status ${tk.lines.some((l) => l.staffId) ? "in-service" : "waiting"}`}>
+                  {tk.lines.some((l) => l.staffId) ? t("In service") : t("Waiting")}
                 </span>
-                <b>{fmt(subtotal(t.lines))}</b>
+                <b>{fmt(subtotal(tk.lines))}</b>
               </div>
             </button>
           ))}
@@ -68,8 +69,8 @@ export function Register() {
           />
         ) : (
           <div className="empty big">
-            <p>Select a ticket on the left, or start a new one.</p>
-            <button className="btn primary lg" onClick={newTicket}>+ New ticket</button>
+            <p>{t("Select a ticket on the left, or start a new one.")}</p>
+            <button className="btn primary lg" onClick={newTicket}>{t("+ New ticket")}</button>
           </div>
         )}
       </section>
@@ -118,14 +119,14 @@ function TicketEditor({ ticket, activeStaffId, onCheckout, onDeleted }: {
     <div className="editor">
       <div className="panel-head">
         <div>
-          <h2>Ticket #{ticket.number}</h2>
+          <h2>{t("Ticket #{n}", { n: ticket.number })}</h2>
           <button className="link" onClick={() => setPickCustomer(true)}>
-            👤 {ticket.customerName}{" "}
-            {ticket.customerId && <span className="muted small">· {state.customers.find((c) => c.id === ticket.customerId)?.points ?? 0} pts</span>}
+            👤 {customerLabel(ticket.customerName)}{" "}
+            {ticket.customerId && <span className="muted small">· {state.customers.find((c) => c.id === ticket.customerId)?.points ?? 0} {t("pts")}</span>}
           </button>
         </div>
         <div className="row">
-          <span className="muted small">Adding for:</span> <StaffChip staffId={activeStaffId} />
+          <span className="muted small">{t("Adding for:")}</span> <StaffChip staffId={activeStaffId} />
         </div>
       </div>
 
@@ -135,7 +136,7 @@ function TicketEditor({ ticket, activeStaffId, onCheckout, onDeleted }: {
         ))}
       </div>
       {services.length === 0 && (
-        <p className="empty">No services yet. <a href="#/settings/services">Add your services in Settings</a> to put them on tickets.</p>
+        <p className="empty">{t("No services yet.")} <a href="#/settings/services">{t("Add your services in Settings")}</a> {t("to put them on tickets.")}</p>
       )}
       <div className="service-grid">
         {services.filter((s) => s.category === category).map((s) => (
@@ -152,11 +153,11 @@ function TicketEditor({ ticket, activeStaffId, onCheckout, onDeleted }: {
 
       <table className="lines">
         <thead>
-          <tr><th>Service</th><th>Technician</th><th className="num">Price</th><th /></tr>
+          <tr><th>{t("Service")}</th><th>{t("Technician")}</th><th className="num">{t("Price")}</th><th /></tr>
         </thead>
         <tbody>
           {ticket.lines.length === 0 && (
-            <tr><td colSpan={4} className="empty">Tap a service above to add it.</td></tr>
+            <tr><td colSpan={4} className="empty">{t("Tap a service above to add it.")}</td></tr>
           )}
           {ticket.lines.map((l) => (
             <tr key={l.id}>
@@ -167,7 +168,7 @@ function TicketEditor({ ticket, activeStaffId, onCheckout, onDeleted }: {
                   onChange={(e) => dispatch({ type: "updateLine", ticketId: ticket.id, lineId: l.id, staffId: e.target.value || null })}
                   className={l.staffId ? "" : "warn"}
                 >
-                  <option value="">— Assign —</option>
+                  <option value="">{t("— Assign —")}</option>
                   {activeStaff.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </td>
@@ -189,7 +190,7 @@ function TicketEditor({ ticket, activeStaffId, onCheckout, onDeleted }: {
                 )}
               </td>
               <td className="num">
-                <button className="btn ghost sm" onClick={() => dispatch({ type: "removeLine", ticketId: ticket.id, lineId: l.id })} aria-label="Remove">✕</button>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "removeLine", ticketId: ticket.id, lineId: l.id })} aria-label={t("Remove")}>✕</button>
               </td>
             </tr>
           ))}
@@ -204,10 +205,10 @@ function TicketEditor({ ticket, activeStaffId, onCheckout, onDeleted }: {
             onDeleted();
           }}
         >
-          Delete ticket
+          {t("Delete ticket")}
         </button>
-        <div className="total-line">Subtotal <b>{fmt(subtotal(ticket.lines))}</b></div>
-        <button className="btn primary lg" disabled={ticket.lines.length === 0} onClick={onCheckout}>Checkout →</button>
+        <div className="total-line">{t("Subtotal")} <b>{fmt(subtotal(ticket.lines))}</b></div>
+        <button className="btn primary lg" disabled={ticket.lines.length === 0} onClick={onCheckout}>{t("Checkout →")}</button>
       </div>
 
       {pickCustomer && <CustomerPicker ticket={ticket} onClose={() => setPickCustomer(false)} />}
@@ -232,21 +233,21 @@ function CustomerPicker({ ticket, onClose }: { ticket: Ticket; onClose: () => vo
   };
 
   return (
-    <Modal title="Customer" onClose={onClose}>
-      <input className="search" autoFocus placeholder="Search name or phone" value={q} onChange={(e) => setQ(e.target.value)} />
+    <Modal title={t("Customer")} onClose={onClose}>
+      <input className="search" autoFocus placeholder={t("Search name or phone")} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="pick-list">
-        <button className="pick" onClick={() => choose(null, "Walk-in")}>Walk-in (no customer)</button>
+        <button className="pick" onClick={() => choose(null, "Walk-in")}>{t("Walk-in (no customer)")}</button>
         {matches.map((c) => (
           <button key={c.id} className="pick" onClick={() => choose(c.id, c.name)}>
-            <b>{c.name}</b> <span className="muted">{formatPhone(c.phone)} · {c.points} pts · {c.visits} visits</span>
+            <b>{c.name}</b> <span className="muted">{formatPhone(c.phone)} · {c.points} {t("pts")} · {t("{n} visits", { n: c.visits })}</span>
           </button>
         ))}
       </div>
       {digits.length === 10 && !state.customers.some((c) => normalizePhone(c.phone) === digits) && (
         <div className="new-customer">
-          <h3>New customer {formatPhone(digits)}</h3>
+          <h3>{t("New customer {phone}", { phone: formatPhone(digits) })}</h3>
           <div className="row">
-            <input placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} />
+            <input placeholder={t("Name")} value={name} onChange={(e) => setName(e.target.value)} />
             <button
               className="btn primary"
               disabled={!name.trim()}
@@ -259,12 +260,12 @@ function CustomerPicker({ ticket, onClose }: { ticket: Ticket; onClose: () => vo
                 choose(id, name.trim());
               }}
             >
-              Add & select
+              {t("Add & select")}
             </button>
           </div>
         </div>
       )}
-      {digits.length > 0 && digits.length < 10 && <p className="muted small">Type the full 10-digit phone to add a new customer.</p>}
+      {digits.length > 0 && digits.length < 10 && <p className="muted small">{t("Type the full 10-digit phone to add a new customer.")}</p>}
     </Modal>
   );
 }
@@ -275,10 +276,10 @@ function TurnPanel({ selectedStaffId, onSelect, busy }: { selectedStaffId: strin
   const off = state.staff.filter((s) => s.active && !state.turns.some((e) => e.staffId === s.id));
   return (
     <section className="panel turn-panel">
-      <div className="panel-head"><h2>Turn list</h2></div>
+      <div className="panel-head"><h2>{t("Turn list")}</h2></div>
       {state.staff.every((s) => !s.active) ? (
-        <p className="empty">No technicians yet. <a href="#/settings/staff">Add your technicians in Settings</a>, then clock them in here.</p>
-      ) : order.length === 0 && <p className="empty">Nobody clocked in. Tap a name below.</p>}
+        <p className="empty">{t("No technicians yet.")} <a href="#/settings/staff">{t("Add your technicians in Settings")}</a>{t(", then clock them in here.")}</p>
+      ) : order.length === 0 && <p className="empty">{t("Nobody clocked in. Tap a name below.")}</p>}
       <ol className="turns">
         {order.map((e, i) => {
           const s = state.staff.find((x) => x.id === e.staffId);
@@ -289,13 +290,13 @@ function TurnPanel({ selectedStaffId, onSelect, busy }: { selectedStaffId: strin
                 <span className="turn-pos">{i + 1}</span>
                 <span className="dot" style={{ background: s.color }} />
                 <span className="turn-name">{s.name}</span>
-                {busy.has(s.id) && <span className="busy">busy</span>}
+                {busy.has(s.id) && <span className="busy">{t("busy")}</span>}
                 <span className="turn-count">{e.turns}</span>
               </button>
               <div className="turn-actions">
-                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: -0.5 })} aria-label="Minus half turn">−½</button>
-                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: 0.5 })} aria-label="Plus half turn">+½</button>
-                <button className="btn ghost sm" onClick={() => dispatch({ type: "clockOut", staffId: s.id })}>Out</button>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: -0.5 })} aria-label={t("Minus half turn")}>−½</button>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: 0.5 })} aria-label={t("Plus half turn")}>+½</button>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "clockOut", staffId: s.id })}>{t("Out")}</button>
               </div>
             </li>
           );
@@ -303,7 +304,7 @@ function TurnPanel({ selectedStaffId, onSelect, busy }: { selectedStaffId: strin
       </ol>
       {off.length > 0 && (
         <>
-          <h3 className="muted small">Clock in</h3>
+          <h3 className="muted small">{t("Clock in")}</h3>
           <div className="chips">
             {off.map((s) => (
               <button key={s.id} className="chip btn-chip" style={{ borderColor: s.color }} onClick={() => dispatch({ type: "clockIn", at: nowIso(), staffId: s.id })}>
@@ -313,7 +314,7 @@ function TurnPanel({ selectedStaffId, onSelect, busy }: { selectedStaffId: strin
           </div>
         </>
       )}
-      <p className="muted small hint">Tap a technician to add services for them. Next free tech is chosen automatically.</p>
+      <p className="muted small hint">{t("Tap a technician to add services for them. Next free tech is chosen automatically.")}</p>
     </section>
   );
 }

@@ -39,6 +39,7 @@ export function demoState(): PosState {
       halfTurnBelowCents: 2000,
       managerPin: "1234",
       receiptFooter: "Thank you! See you again soon.",
+      receiptLang: "en",
       printer: { mode: "browser", host: "", port: 9100, cupsName: "", paperWidthMm: 80, autoPrint: false },
     },
     services: [

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { formatBirthday, formatPhone, normalizePhone, validBirthday } from "../domain/money";
 import { findCustomerByPhone } from "../domain/reducer";
 import { newId, nowIso, useStore } from "../state/store";
-import { Keypad, SyncBadge } from "../ui/common";
+import { customerLabel, t } from "../i18n/lang";
+import { Keypad, LangSwitch, SyncBadge } from "../ui/common";
 
 type Step = "phone" | "name" | "services" | "done";
 
@@ -56,14 +57,17 @@ export function CheckIn() {
   return (
     <div className="kiosk">
       <header className="kiosk-head">
-        <h1>Welcome to {state.settings.salonName}</h1>
-        {step !== "phone" && step !== "done" && <button className="btn ghost" onClick={reset}>Start over</button>}
+        <h1>{t("Welcome to {salon}", { salon: state.settings.salonName })}</h1>
+        <div className="kiosk-tools">
+          {step !== "phone" && step !== "done" && <button className="btn ghost" onClick={reset}>{t("Start over")}</button>}
+          <LangSwitch />
+        </div>
       </header>
       {(status === "offline" || status === "connecting") && <SyncBadge />}
 
       {step === "phone" && (
         <div className="kiosk-step">
-          <h2>Enter your phone number</h2>
+          <h2>{t("Enter your phone number")}</h2>
           <div className="phone-display">{phone ? formatPhone(phone) : <span className="muted">(___) ___-____</span>}</div>
           <Keypad value={phone} onChange={(v) => setPhone(v.replace(/\D/g, "").slice(0, 10))} allowDot={false} />
           <button
@@ -71,34 +75,34 @@ export function CheckIn() {
             disabled={normalizePhone(phone).length !== 10}
             onClick={() => setStep(existing ? "services" : "name")}
           >
-            Next
+            {t("Next")}
           </button>
           <button className="btn ghost wide" onClick={() => { setPhone(""); setWalkIn(true); setStep("name"); }}>
-            Skip, I'm a walk-in
+            {t("Skip, I'm a walk-in")}
           </button>
         </div>
       )}
 
       {step === "name" && (
         <div className="kiosk-step">
-          <h2>{walkIn ? "What's your name?" : "Nice to meet you! What's your name?"}</h2>
-          <input className="kiosk-input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
+          <h2>{walkIn ? t("What's your name?") : t("Nice to meet you! What's your name?")}</h2>
+          <input className="kiosk-input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={t("Your name")} />
           {!walkIn && (
             <label className="field">
-              Birthday (optional, for a birthday treat)
+              {t("Birthday (optional, for a birthday treat)")}
               <input type="text" inputMode="numeric" placeholder="MM-DD" maxLength={5} value={birthday} onChange={(e) => setBirthday(formatBirthday(e.target.value))} />
-              {birthday && !validBirthday(birthday) && <span className="error small">Enter month and day, e.g. 07-24</span>}
+              {birthday && !validBirthday(birthday) && <span className="error small">{t("Enter month and day, e.g. 07-24")}</span>}
             </label>
           )}
-          <button className="btn primary lg wide" disabled={!name.trim() || (!!birthday && !validBirthday(birthday))} onClick={() => setStep("services")}>Next</button>
+          <button className="btn primary lg wide" disabled={!name.trim() || (!!birthday && !validBirthday(birthday))} onClick={() => setStep("services")}>{t("Next")}</button>
         </div>
       )}
 
       {step === "services" && (
         <div className="kiosk-step wide">
-          <h2>{existing ? `Welcome back, ${existing.name}!` : `Hi ${name}!`} What would you like today?</h2>
-          {existing && <p className="muted">You have {existing.points} reward points.</p>}
-          {services.length === 0 && <p className="muted">Tap Check in, and tell the front desk what you would like.</p>}
+          <h2>{existing ? t("Welcome back, {name}! What would you like today?", { name: existing.name }) : t("Hi {name}! What would you like today?", { name: customerLabel(name) })}</h2>
+          {existing && <p className="muted">{t("You have {n} reward points.", { n: existing.points })}</p>}
+          {services.length === 0 && <p className="muted">{t("Tap Check in, and tell the front desk what you would like.")}</p>}
           {categories.map((c) => (
             <div key={c}>
               <h3>{c}</h3>
@@ -116,7 +120,7 @@ export function CheckIn() {
             </div>
           ))}
           <button className="btn success lg wide" onClick={submit}>
-            Check in{picked.length ? ` (${picked.length} service${picked.length > 1 ? "s" : ""})` : ""}
+            {!picked.length ? t("Check in") : picked.length === 1 ? t("Check in (1 service)") : t("Check in ({n} services)", { n: picked.length })}
           </button>
         </div>
       )}
@@ -124,9 +128,9 @@ export function CheckIn() {
       {step === "done" && (
         <div className="kiosk-step center">
           <div className="done-mark">✓</div>
-          <h2>You're checked in!</h2>
-          <p>Please have a seat. A technician will be with you shortly.</p>
-          <button className="btn primary lg" onClick={reset}>Done</button>
+          <h2>{t("You're checked in!")}</h2>
+          <p>{t("Please have a seat. A technician will be with you shortly.")}</p>
+          <button className="btn primary lg" onClick={reset}>{t("Done")}</button>
         </div>
       )}
     </div>
