@@ -218,7 +218,7 @@ export function createPlatform(salons: Salons, owner: Auth, options: PlatformOpt
         if (form.get("website")) return html(res, 200, signupDonePage({ name: values.salonName, id: "00000", username: values.username, email: values.email }, contact, lang));
         try {
           if (signupByIp.blocked(ip)) throw new AuthError("Too many sign-ups from this address. Try again in an hour.", 429);
-          const created = salons.signUp({ ...values, password: form.get("password") ?? "", pin: form.get("pin") ?? "" } as never);
+          const created = salons.signUp({ ...values, password: form.get("password") ?? "", pin: form.get("pin") ?? "", staffPin: form.get("staffPin") ?? "" } as never);
           signupByIp.fail(ip);
           console.log(`[pos-unijv] New salon sign-up "${created.id}" (${created.name}, ${created.email}). Approve it at /admin.`);
           return html(res, 200, signupDonePage(created, contact, lang));

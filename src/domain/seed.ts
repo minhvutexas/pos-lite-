@@ -40,6 +40,7 @@ export function demoState(): PosState {
       pointValueCents: 5,
       halfTurnBelowCents: 2000,
       managerPin: "1234",
+      staffPin: "",
       receiptFooter: "Thank you! See you again soon.",
       receiptLang: "en",
       payPeriodStart: "2026-12-21", // a Monday

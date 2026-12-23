@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BadActionError, SharedState } from "../../server/sharedState";
 import type { Action } from "../domain/reducer";
 import { demoState } from "../domain/seed";
-import { LOCAL_KEY, RejectedError, SyncClient, type ChangeEvent, type Transport } from "./sync";
+import { LOCAL_KEY, LockedError, RejectedError, SyncClient, type ChangeEvent, type Transport } from "./sync";
 
 const AT = "2026-10-17T15:00:00";
 const checkIn = (ticketId: string, name = "Jen"): Action => ({
@@ -59,6 +59,33 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe("the staff code", () => {
+  it("keeps changes the server refused for lack of the code, and sends them after unlock", async () => {
+    const server = new SharedState(dir);
+    const { transport } = memoryTransport(server);
+    const post = transport.postAction;
+    let unlocked = false;
+    transport.postAction = async (op) => { if (!unlocked) throw new LockedError("Enter the staff code first."); await post(op); };
+    const register = new SyncClient(transport, new MemoryStorage());
+    await register.start();
+    register.dispatch({ type: "newTicket", at: AT, ticketId: "T1" });
+    let sent = false;
+    register.whenSent(() => { sent = true; });
+    await settle();
+    expect(register).toMatchObject({ locked: true, status: "online", pendingCount: 1 });
+    expect(register.state.tickets).toHaveLength(1);
+    expect(sent).toBe(false);
+
+    unlocked = true;
+    register.unlock();
+    await settle();
+    expect(register).toMatchObject({ locked: false, pendingCount: 0 });
+    expect(server.snapshot().state.tickets).toHaveLength(1);
+    expect(sent).toBe(true);
+    register.stop();
+  });
 });
 
 describe("devices sharing one server", () => {

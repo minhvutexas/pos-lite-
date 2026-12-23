@@ -236,7 +236,7 @@ const FAQ: [string, string][] = [
   ["Why do I have to wait after signing up?", "We look at every new salon before switching it on, to keep the service safe for everyone. Send us the screenshot from your sign-up page by email or text, and we will turn your salon on."],
   ["Can several devices use it at once?", "Yes. The front desk, a second register and the check-in tablet all see the same tickets as they change."],
   ["Does it work with my receipt printer?", "Yes. Receipts print from the browser's print dialog to any printer the computer can use, and can print on their own after each sale."],
-  ["Who can see my salon's data?", "Only accounts you create for your salon. Every salon has its own separate data and sign-in, and reports and settings need your manager PIN."],
+  ["Who can see my salon's data?", "Only accounts you create for your salon. Every salon has its own separate data and sign-in, and payroll and settings open only with your owner code."],
   ["Can I move my customers over?", "Contact us and we will help you bring your customer list over."],
 ];
 
@@ -376,7 +376,7 @@ ${reviewSection(contact, t)}
     </div>
     <div class="card private">
       <span class="ic" aria-hidden="true">🔒</span>
-      <div><h3>${t("Your salon's data stays yours")}</h3><p style="margin:0;color:var(--muted)">${t("Each salon gets its own private space with its own accounts. Reports and settings also need your manager PIN.")}</p></div>
+      <div><h3>${t("Your salon's data stays yours")}</h3><p style="margin:0;color:var(--muted)">${t("Each salon gets its own private space with its own accounts. Payroll and settings open only with your owner code.")}</p></div>
     </div>
   </div>
 </section>
@@ -478,9 +478,10 @@ export function signupPage({ values = {}, error, lang = "en" }: { values?: SignU
       <legend>${t("Your sign-in")}</legend>
       <label>${t("Username")}<input name="username" required maxlength="32" autocomplete="username" autocapitalize="none" spellcheck="false" value="${v("username")}" />
         <span class="hint">${t("You sign in with your salon ID (we give you one next), this username and your password.")}</span></label>
+      <label>${t("Password")}<input name="password" type="password" required minlength="8" autocomplete="new-password" /><span class="hint">${t("At least 8 characters.")}</span></label>
       <div class="row">
-        <label>${t("Password")}<input name="password" type="password" required minlength="8" autocomplete="new-password" /><span class="hint">${t("At least 8 characters.")}</span></label>
-        <label>${t("Manager PIN")}<input name="pin" type="password" required inputmode="numeric" pattern="\\d{4,8}" maxlength="8" autocomplete="off" /><span class="hint">${t("4–8 digits. Opens reports and settings.")}</span></label>
+        <label>${t("Owner code")}<input name="pin" type="password" required inputmode="numeric" pattern="\\d{4,8}" maxlength="8" autocomplete="off" /><span class="hint">${t("4–8 digits. Only for you: opens Payroll and Settings.")}</span></label>
+        <label>${t("Staff code")}<input name="staffPin" type="password" required inputmode="numeric" pattern="\\d{4,8}" maxlength="8" autocomplete="off" /><span class="hint">${t("4–8 digits, a different one. Opens everything else.")}</span></label>
       </div>
     </fieldset>
     <div class="trap" aria-hidden="true"><label>${t("Leave this empty")}<input name="website" tabindex="-1" autocomplete="off" /></label></div>

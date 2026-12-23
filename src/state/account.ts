@@ -1,6 +1,15 @@
-/** Sign-in, accounts and the manager PIN, all checked by the server (server/auth.ts). */
+/** Sign-in, accounts and the owner and staff codes, all checked by the server (server/auth.ts). */
 
-export type Me = { username: string; manager: boolean };
+import type { Level } from "../domain/access";
+
+export type Me = {
+  username: string;
+  staff: boolean;
+  owner: boolean;
+  /** The account whose password can set the owner code. */
+  ownerAccount: string;
+  ownerCodeSet: boolean;
+};
 export type Account = { username: string; createdAt: string };
 
 /** Sends the browser to the sign-in page, then back to where it was. */
@@ -24,12 +33,13 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 
 export const getMe = () => call<Me>("/api/me");
 
-/** Checks the manager PIN on the server; manager screens then stay open on this device for 12 hours. */
-export async function checkPin(pin: string): Promise<void> {
-  await call("/api/pin/check", { pin });
-}
-
-export const setPin = (pin: string) => call("/api/pin", { pin });
+/** Checks a code on the server, which then accepts this device's changes for that level. */
+export const checkPin = (level: Level, pin: string) => call("/api/pin/check", { level, pin });
+/** "owner" closes Payroll and Settings on this device; "staff" closes everything. */
+export const lockDevice = (level: Level) => call("/api/pin/lock", { level });
+export const setPin = (level: Level, pin: string) => call("/api/pin", { level, pin });
+/** Picks the first owner code, or a new one when it was forgotten. */
+export const setOwnerPin = (password: string, pin: string) => call("/api/pin/owner", { password, pin });
 export const changeMyPassword = (current: string, password: string) => call("/api/me/password", { current, password });
 export const listAccounts = () => call<Account[]>("/api/users");
 export const addAccount = (username: string, password: string) => call("/api/users", { username, password });

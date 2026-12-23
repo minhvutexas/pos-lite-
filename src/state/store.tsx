@@ -7,7 +7,7 @@ import { LOCAL_KEY, SyncClient, type SyncStatus } from "./sync";
 type Store = { state: PosState; dispatch: (a: Action) => void; status: SyncStatus; pendingCount: number };
 const StoreContext = createContext<Store | null>(null);
 
-const client = new SyncClient(httpTransport, localStorage);
+export const client = new SyncClient(httpTransport, localStorage);
 const started = client.start();
 
 export function StoreProvider({ children }: { children: ReactNode }) {

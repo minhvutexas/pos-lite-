@@ -216,6 +216,7 @@ describe("HTTP API", () => {
     expect((await post("/api/action", { opId: "o1", action: checkIn("T1") })).status).toBe(200);
     const snap = await (await get("/api/state")).json();
     expect(snap).toMatchObject({ version: 1, recentOps: ["o1"] });
+    await post("/api/pin/check", { level: "staff", pin: "1234" });
     expect((await post("/api/action", { opId: "o2", action: { type: "bogus" } })).status).toBe(400);
     expect((await get("/index.html")).status).toBe(404);
     expect(await (await get("/index.html")).text()).toBe("not api");
@@ -274,7 +275,7 @@ describe("HTTP API", () => {
     expect((await post("/api/action", { opId: "x", action: checkIn("T1") }, "")).status).toBe(401);
     expect((await post("/api/action", { opId: "x", action: checkIn("T1") }, "pos_session=forged")).status).toBe(401);
     expect((await get("/api/health", "")).status).toBe(200); // start.sh --check uses it
-    expect(await (await get("/api/me")).json()).toEqual({ username: "owner", manager: false });
+    expect(await (await get("/api/me")).json()).toEqual({ username: "owner", staff: false, owner: false, ownerAccount: "owner", ownerCodeSet: false });
   });
 
   it("shows phones a 'use a tablet or computer' page instead of the sign-in form", async () => {
@@ -322,24 +323,79 @@ describe("HTTP API", () => {
     expect(res.status).toBe(415);
   });
 
-  it("never sends the manager PIN to the browser, and checks it on the server", async () => {
-    await post("/api/action", { opId: "s1", action: { type: "updateSettings", settings: { managerPin: "9999", salonName: "Mai Nails" } } });
+  const setOwnerCode = async () => {
+    expect((await post("/api/pin/owner", { password: "salon-pass-1", pin: "7777" })).status).toBe(200);
+  };
+  const act = (opId: string, action: object, c = cookie) => post("/api/action", { opId, action }, c);
+
+  it("never sends the codes to the browser, and checks them on the server", async () => {
+    await setOwnerCode();
+    await act("s1", { type: "updateSettings", settings: { managerPin: "9999", staffPin: "8888", salonName: "Mai Nails" } });
     const snap = (await (await get("/api/state")).json()) as { state: { settings: object } };
-    expect(snap.state.settings).toMatchObject({ managerPin: "", salonName: "Mai Nails" });
-    expect(fs.readFileSync(path.join(dir, "pos-state.json"), "utf8")).not.toContain("9999");
-    // The PIN is still the default; the settings action could not change it.
-    expect((await post("/api/pin/check", { pin: "9999" })).status).toBe(403);
-    expect((await get("/api/users")).status).toBe(403);
-    expect((await post("/api/pin/check", { pin: "1234" })).status).toBe(200);
-    expect(await (await get("/api/me")).json()).toEqual({ username: "owner", manager: true });
-    expect((await post("/api/pin", { pin: "4321" })).status).toBe(200);
-    expect((await post("/api/pin/check", { pin: "1234" })).status).toBe(403);
-    expect((await post("/api/pin/check", { pin: "4321" })).status).toBe(200);
-    expect(fs.readFileSync(path.join(dir, "auth.json"), "utf8")).not.toMatch(/4321|salon-pass-1/);
+    expect(snap.state.settings).toMatchObject({ managerPin: "", staffPin: "", salonName: "Mai Nails" });
+    expect(fs.readFileSync(path.join(dir, "pos-state.json"), "utf8")).not.toMatch(/9999|8888/);
+    expect((await post("/api/pin/check", { level: "owner", pin: "9999" })).status).toBe(403);
+    expect((await post("/api/pin/check", { level: "staff", pin: "8888" })).status).toBe(403);
+    expect(fs.readFileSync(path.join(dir, "auth.json"), "utf8")).not.toMatch(/7777|salon-pass-1/);
   });
 
-  it("lets a manager add, reset and remove accounts", async () => {
-    await post("/api/pin/check", { pin: "1234" });
+  it("opens the everyday functions with the staff code, but not Payroll and Settings", async () => {
+    await setOwnerCode();
+    const desk = await signIn("owner", "salon-pass-1");
+    // Customers can check in on a device nobody has unlocked; nothing else works there.
+    expect((await act("a1", checkIn("T1"), desk)).status).toBe(200);
+    const locked = await act("a2", { type: "newTicket", at: "2026-12-22T10:00:00", ticketId: "T2" }, desk);
+    expect(locked.status).toBe(403);
+    expect(await locked.json()).toMatchObject({ code: "staff_code" });
+
+    expect((await post("/api/pin/check", { level: "staff", pin: "1234" }, desk)).status).toBe(200);
+    expect((await act("a2", { type: "newTicket", at: "2026-12-22T10:00:00", ticketId: "T2" }, desk)).status).toBe(200);
+    expect((await act("a3", { type: "voidTicket", at: "2026-12-22T10:00:00", ticketId: "T2", reason: "x" }, desk)).status).toBe(200);
+    for (const type of ["updateSettings", "upsertStaff", "upsertService", "replaceState", "saveShift", "deleteShift", "payStaff", "undoPayStaff"]) {
+      const res = await act(`o-${type}`, { type }, desk);
+      expect(res.status, type).toBe(400);
+      expect(await res.json(), type).toMatchObject({ code: "owner_code" });
+    }
+    expect((await get("/api/users", desk)).status).toBe(403);
+    expect((await post("/api/pin", { level: "staff", pin: "5555" }, desk)).status).toBe(403);
+    expect((await post("/api/pin/check", { level: "owner", pin: "1234" }, desk)).status).toBe(403);
+    // The owner code works at the staff prompt too, without opening the owner screens.
+    expect((await post("/api/pin/check", { level: "staff", pin: "7777" }, desk)).status).toBe(200);
+    expect((await get("/api/users", desk)).status).toBe(403);
+    expect((await post("/api/pin/check", { level: "owner", pin: "7777" }, desk)).status).toBe(200);
+    expect((await get("/api/users", desk)).status).toBe(200);
+    await post("/api/pin/lock", { level: "owner" }, desk);
+    expect(await (await get("/api/me", desk)).json()).toMatchObject({ staff: true, owner: false });
+    await post("/api/pin/lock", { level: "staff" }, desk);
+    expect(await (await get("/api/me", desk)).json()).toMatchObject({ staff: false, owner: false });
+  });
+
+  it("changes a code, and other devices then need the new one", async () => {
+    await setOwnerCode();
+    const desk = await signIn("owner", "salon-pass-1");
+    await post("/api/pin/check", { level: "staff", pin: "1234" }, desk);
+    expect((await post("/api/pin", { level: "staff", pin: "7777" })).status).toBe(400); // same as the owner code
+    expect((await post("/api/pin", { level: "staff", pin: "5555" })).status).toBe(200);
+    expect(await (await get("/api/me", desk)).json()).toMatchObject({ staff: false });
+    expect(await (await get("/api/me")).json()).toMatchObject({ staff: true, owner: true });
+    expect((await post("/api/pin/check", { level: "staff", pin: "1234" }, desk)).status).toBe(403);
+    expect((await post("/api/pin/check", { level: "staff", pin: "5555" }, desk)).status).toBe(200);
+  });
+
+  it("sets the owner code only with the password of the owner's account", async () => {
+    await setOwnerCode();
+    await post("/api/users", { username: "desk", password: "front-desk-1" });
+    const desk = await signIn("desk", "front-desk-1");
+    expect((await post("/api/pin/owner", { password: "front-desk-1", pin: "5555" }, desk)).status).toBe(403);
+    expect((await post("/api/pin/owner", { password: "salon-pass-1", pin: "1234" }, desk)).status).toBe(400); // the staff code
+    await post("/api/pin/owner", { password: "salon-pass-1", pin: "5555" }, desk);
+    // Now from desk's device: the owner's account can't be removed, so its password stays the owner's.
+    expect((await post("/api/users/remove", { username: "owner" }, desk)).status).toBe(400);
+    expect((await get("/api/users")).status).toBe(403); // the first device is locked by the new code
+  });
+
+  it("lets the owner add, reset and remove accounts", async () => {
+    await setOwnerCode();
     expect((await post("/api/users", { username: "Desk", password: "short" })).status).toBe(400);
     expect((await post("/api/users", { username: "Desk", password: "front-desk-1" })).status).toBe(200);
     expect(((await (await get("/api/users")).json()) as { username: string }[]).map((u: { username: string }) => u.username)).toEqual(["owner", "desk"]);
@@ -407,6 +463,67 @@ describe("visitor address for the wrong-password limit", () => {
   });
 });
 
+describe("owner and staff codes", () => {
+  const MIN = 60_000;
+  const setUp = () => {
+    const auth = new Auth(dir);
+    auth.ensureFirstUser({ POS_ADMIN_USER: "lan", POS_ADMIN_PASSWORD: "first-pass-1" });
+    return { auth, login: () => auth.login("lan", "first-pass-1", "ip") };
+  };
+
+  it("turns the manager PIN of an existing salon into the staff code, and leaves the owner code to choose", () => {
+    const { auth, login } = setUp();
+    auth.setPin("staff", "2580");
+    const t = login();
+    // What auth.json looked like before there were two codes.
+    const file = path.join(dir, "auth.json");
+    const old = JSON.parse(fs.readFileSync(file, "utf8"));
+    delete old.ownerPinHash;
+    old.sessions = old.sessions.map(({ id, username, createdAt, lastSeen }: Record<string, unknown>) =>
+      ({ id, username, createdAt, lastSeen, managerUntil: Date.now() + 60 * MIN }));
+    fs.writeFileSync(file, JSON.stringify(old));
+
+    const updated = new Auth(dir);
+    expect(updated.hasOwnerPin()).toBe(false);
+    // The front desk keeps working; someone who opened Payroll with the old PIN no longer has it open.
+    expect(updated.check(t)).toEqual({ username: "lan", staff: true, owner: false });
+    expect(() => updated.unlock(t, "owner", "2580")).toThrow("Choose an owner code first.");
+    expect(() => updated.setOwnerPinWithPassword(t, "wrong-pass", "7777", "ip")).toThrow("That password is wrong.");
+    updated.setOwnerPinWithPassword(t, "first-pass-1", "7777", "ip");
+    expect(() => updated.unlock(t, "owner", "2580")).toThrow("Wrong code.");
+    expect(() => updated.unlock(t, "staff", "2580")).not.toThrow();
+    expect(() => new Auth(dir).unlock(t, "owner", "7777")).not.toThrow();
+  });
+
+  it("limits guesses at the owner code even when staff sign in again or enter their own code", () => {
+    const { auth, login } = setUp();
+    auth.setPin("owner", "7777");
+    for (let i = 0; i < 10; i++) {
+      const t = login();
+      expect(() => auth.unlock(t, "owner", `${1000 + i}`)).toThrow("Wrong code.");
+      auth.unlock(t, "staff", "1234");
+    }
+    const t = login();
+    expect(() => auth.unlock(t, "owner", "7777")).toThrow("Too many wrong codes.");
+    expect(() => auth.unlock(t, "staff", "7777")).toThrow("Wrong code."); // no way around it
+    expect(() => auth.unlock(t, "staff", "1234")).not.toThrow(); // the front desk can go on
+    expect(() => auth.unlock(t, "owner", "7777", Date.now() + 11 * MIN)).not.toThrow();
+  });
+
+  it("asks for the staff code after 12 hours without use, not in the middle of a long day", () => {
+    const { auth, login } = setUp();
+    const t = login();
+    const start = Date.now();
+    auth.unlock(t, "staff", "1234", start);
+    const hour = 60 * MIN;
+    auth.renewStaff(t, start + 11 * hour);
+    expect(auth.check(t, start + 20 * hour)).toMatchObject({ staff: true });
+    expect(auth.check(t, start + 24 * hour)).toMatchObject({ staff: false });
+    auth.renewStaff(t, start + 24 * hour); // too late: needs the code
+    expect(auth.check(t, start + 24 * hour)).toMatchObject({ staff: false });
+  });
+});
+
 describe("moving the manager PIN out of the shared data", () => {
   it("takes the PIN from data saved by the old version, then removes it there", () => {
     const old = { version: 3, state: { ...demoState(), settings: { ...demoState().settings, managerPin: "2580" } }, recentOps: [] };
@@ -417,11 +534,11 @@ describe("moving the manager PIN out of the shared data", () => {
     expect(fs.readFileSync(path.join(dir, "pos-state.json"), "utf8")).not.toContain("2580");
     const auth = new Auth(dir, store.legacyPin);
     const t = (auth.ensureFirstUser({ POS_ADMIN_PASSWORD: "first-pass-1" }), auth.login("admin", "first-pass-1", "ip"));
-    expect(() => auth.unlockManager(t, "1234")).toThrow("Wrong PIN.");
-    expect(() => auth.unlockManager(t, "2580")).not.toThrow();
+    expect(() => auth.unlock(t, "staff", "1234")).toThrow("Wrong code.");
+    expect(() => auth.unlock(t, "staff", "2580")).not.toThrow();
     // A restart keeps the moved PIN, even though the shared data no longer has it.
     const again = new Auth(dir, new SharedState(dir).legacyPin);
-    expect(() => again.unlockManager(t, "2580")).not.toThrow();
+    expect(() => again.unlock(t, "staff", "2580")).not.toThrow();
   });
 
   it("creates a first account with a random password when none is set", () => {

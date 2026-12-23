@@ -40,9 +40,11 @@ const INDIRECT = [
   "Ticket is not open.", "Add at least one service.", "Assign a technician to every service.",
   "Customer does not have enough points.", "Rewards are turned off.", "Payments must equal the total.",
   "Wrong salon ID, username or password.", "Enter your salon's name.", "Enter your name.",
-  "The password needs at least 8 characters.", "The manager PIN must be 4–8 digits.",
+  "The password needs at least 8 characters.", "The owner code must be 4–8 digits.", "The staff code must be 4–8 digits.",
   "Wrong username or password.", "Too many wrong tries. Wait 15 minutes, then try again.",
-  "Wrong PIN.", "Enter the manager PIN first.", "Can't reach the POS server.",
+  "Wrong code.", "Too many wrong codes. Wait 10 minutes.", "The code must be 4–8 digits.", "Enter the owner code first.",
+  "Enter the staff code first.", "Choose an owner code first.", "That password is wrong.", "You can't remove the owner's account.",
+  "The owner code and the staff code must be different.", "Can't reach the POS server.",
 ];
 
 describe("Vietnamese", () => {

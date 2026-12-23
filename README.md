@@ -10,19 +10,32 @@ A point-of-sale system for nail salons. It runs in the browser on a front-desk P
 - **Check-in kiosk**: open `/?kiosk` on a tablet at the door. Customers enter their phone number and name and pick services, and the ticket appears on the Register.
 - **Customers**: phone lookup, visits, total spent, points, birthday, notes, visit history.
 - **Gift cards**: sell, reload, check balance, history. Redeem at checkout.
-- **Reports** (PIN): daily sales, discounts, tax, tips, payment types, cash in drawer, gift card sales, technician commission and payout, voiding tickets, CSV export for Excel.
-- **Payroll** (PIN): every two weeks, what each person earned: commission or hourly pay, plus tips. Hours come from Clock in / Out on the Register and can be fixed here; hourly staff get 1.5× after 40 hours in a week (you can turn this off). Print a pay slip, mark people paid (cash, check, or part of each) and export to Excel. Set the first day of a pay period at the bottom of the page. Totals are before taxes.
-- **Settings** (PIN): salon info, tax, loyalty, half-turn threshold, manager PIN, receipt printer, services, technicians, backup and restore.
+- **Reports**: daily sales, discounts, tax, tips, payment types, cash in drawer, gift card sales, technician commission and payout, voiding tickets, CSV export for Excel.
+- **Payroll** (owner code): every two weeks, what each person earned: commission or hourly pay, plus tips. Hours come from Clock in / Out on the Register and can be fixed here; hourly staff get 1.5× after 40 hours in a week (you can turn this off). Print a pay slip, mark people paid (cash, check, or part of each) and export to Excel. Set the first day of a pay period at the bottom of the page. Totals are before taxes.
+- **Settings** (owner code): salon info, tax, loyalty, half-turn threshold, receipt printer, services, technicians, accounts and codes, backup and restore.
 - **English / Tiếng Việt**: every screen and site page (intro, sign-up, sign-in, /admin, kiosk) has a language switch. Each device remembers its own choice (the `pos_lang` cookie); a browser set to Vietnamese starts in Vietnamese. Printed receipts follow Settings → Receipt language (English by default, since they go to customers). Thermal printers print Vietnamese without accent marks. The Vietnamese is in `src/i18n/vi.ts`, keyed by the English text.
 
-The first manager PIN is **1234**. Change it in Settings → Accounts.
+## Owner code and staff code
+
+| | Opens |
+|---|---|
+| **No code** | Check-in and the kiosk (`/?kiosk`), for customers |
+| **Staff code** | Register, Customers, Gift cards, Reports, voiding tickets |
+| **Owner code** | Payroll and Settings, plus everything the staff code opens |
+
+- A device asks for the staff code once, then again after 12 hours without use or when someone presses **Lock this device**.
+- Payroll and Settings lock again as soon as you leave them, reload the page, or do nothing for 10 minutes.
+- Change both codes in Settings → Accounts. Other devices then have to enter the new code. The two codes must be different.
+- Forgot the owner code? Press **Forgot the owner code?** and enter the password of the owner's account (the first account of the salon).
+- **Salons from before there were two codes:** the old manager PIN (**1234** if it was never changed) is now the staff code. The first time someone opens Payroll or Settings, the app asks for an owner code and the password of the owner's account. Reload the page on every device after updating the server.
+- Daily Reports still show each technician's commission and tips for the day, and the codes lock screens and changes, not the data a signed-in device keeps in sync. Give the accounts only to people you trust.
 
 ## Many salons: introduction page, sign-up and approval
 
-The site now serves many salons, each with its own private data, accounts and manager PIN.
+The site now serves many salons, each with its own private data, accounts and codes.
 
 - **`/`**: the introduction page for visitors (the app itself once you are signed in).
-- **`/signup`**: a salon enters its name, the owner's name, email and phone, a username, a password and a manager PIN. It gets the next salon ID (**00001**, 00002, … up to 99999) and then **waits for your approval**.
+- **`/signup`**: a salon enters its name, the owner's name, email and phone, a username, a password, an owner code and a staff code. It gets the next salon ID (**00001**, 00002, … up to 99999) and then **waits for your approval**.
 - **`/admin`**: your site owner page. Approve, turn down or suspend salons. Sign in with `POS_OWNER_USER` / `POS_OWNER_PASSWORD`, or with the random password printed the first time the server starts (also saved in `data/platform/owner-login.txt`).
 - **`/login`**: staff sign in with the salon ID, their username and password.
 
@@ -84,9 +97,9 @@ POS UniJV is for a PC or a tablet. A phone gets a "Open POS UniJV on a tablet or
 When the app is served by `start.sh` (or `npm run dev` / `npm run preview`), every page and every `/api` route needs a signed-in account. Only `/login` and `/api/health` (used by `./start.sh --check`) are open.
 
 - **First account.** On first start the server creates an `admin` account with a random password, prints it in the server log, and saves it in `data/first-login.txt` (deleted when you change that password). To pick the first account yourself, set `POS_ADMIN_USER` and `POS_ADMIN_PASSWORD` before the first start.
-- **More accounts.** Settings → Accounts (needs the manager PIN): add, reset a password, remove. Each device stays signed in for 30 days; resetting a password or removing an account signs its devices out.
-- **Manager PIN.** The server keeps it (hashed) and checks it; it is no longer part of the shared data or sent to devices. A PIN from an older version is moved over on first start. After 5 wrong PINs a device waits 10 minutes; after 10 wrong passwords an account waits 15 minutes.
-- Accounts, the PIN and sessions are in `data/auth.json` (passwords and PIN as scrypt hashes). Back it up with the rest of `data/`.
+- **More accounts.** Settings → Accounts (needs the owner code): add, reset a password, remove. Each device stays signed in for 30 days; resetting a password or removing an account signs its devices out.
+- **Owner and staff codes.** The server keeps them (hashed) and checks them, also on every change a device sends; they are never sent to devices. After 5 wrong codes a device waits 10 minutes (10 wrong codes: the owner code is blocked for the whole account); after 10 wrong passwords an account waits 15 minutes.
+- Accounts, the codes and sessions are in `data/auth.json` (passwords and codes as scrypt hashes). Back it up with the rest of `data/`.
 - **On the internet** (e.g. a subdomain behind nginx/Caddy/Cloudflare): serve it over **HTTPS only**. The sign-in cookie gets the `Secure` flag when the proxy sends `X-Forwarded-Proto: https` (or set `POS_COOKIE_SECURE=1`). Tell the server which proxy is in front, so the wrong-password limit counts each visitor's real address instead of the proxy's:
   - **Cloudflare Tunnel** (or any Cloudflare proxy): `POS_TRUST_PROXY=cloudflare`. The server then uses `CF-Connecting-IP`, which Cloudflare sets on every request; a visitor can't fake it. Don't use `1` with Cloudflare: Cloudflare passes on whatever `X-Forwarded-For` the visitor sends.
   - **Your own nginx or Caddy**: `POS_TRUST_PROXY=1`. The server uses the last `X-Forwarded-For` entry, the one your proxy adds.
@@ -140,4 +153,4 @@ Receipts are plain ASCII, as most thermal printers expect: Vietnamese accents ar
 - `src/state/sync.ts`: keeps each device in step with the server: sends actions, applies everyone's changes live, queues while offline. `store.tsx` wraps it for React.
 - `server/`: the API that `vite preview` / `vite` serve under `/api` (`plugin.ts`), the shared data file (`sharedState.ts`) and the printer connector (`printer.ts`).
 - `src/screens/`: Register, Checkout, Receipt, CheckIn, Customers, GiftCards, Reports, Settings.
-- `src/ui/common.tsx`: Modal, Keypad, PIN gate and prompt, print preview, sync badge.
+- `src/ui/common.tsx`: Modal, Keypad, print preview, sync badge. `codes.tsx`: the owner and staff code screens (`src/state/locks.ts` keeps what is open, `src/domain/access.ts` says what needs which code).

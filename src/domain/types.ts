@@ -156,7 +156,10 @@ export type Settings = {
   pointsPerDollar: number;
   pointValueCents: number;
   halfTurnBelowCents: number;
+  /** Owner code, only when the app runs without the POS server (which keeps the codes itself). */
   managerPin: string;
+  /** Staff code, same as above. Empty: the owner code is used. */
+  staffPin: string;
   receiptFooter: string;
   /** Language of printed receipts (they are for customers). Each device picks its own screen language. */
   receiptLang: Lang;

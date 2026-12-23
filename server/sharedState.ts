@@ -118,21 +118,22 @@ export class SharedState {
 }
 
 /**
- * The manager PIN is checked on the server (server/auth.ts), so it is never kept in the
+ * The owner and staff codes are checked on the server (server/auth.ts), so they are never kept in the
  * shared data, sent to devices in /api/state, or broadcast in live updates.
  */
 function withoutPin(state: PosState): PosState {
-  return { ...state, settings: { ...state.settings, managerPin: "" } };
+  return { ...state, settings: { ...state.settings, managerPin: "", staffPin: "" } };
 }
 
 function withoutPinInAction(action: Action): Action {
-  if (action?.type === "updateSettings" && action.settings && "managerPin" in action.settings) {
+  if (action?.type === "updateSettings" && action.settings && ("managerPin" in action.settings || "staffPin" in action.settings)) {
     const settings = { ...action.settings };
     delete settings.managerPin;
+    delete settings.staffPin;
     return { ...action, settings };
   }
   if (action?.type === "replaceState" && action.state) {
-    return { ...action, state: { ...action.state, settings: { ...action.state.settings, managerPin: "" } } };
+    return { ...action, state: { ...action.state, settings: { ...action.state.settings, managerPin: "", staffPin: "" } } };
   }
   return action;
 }

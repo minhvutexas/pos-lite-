@@ -3,6 +3,7 @@ import path from "node:path";
 import type { Connect, Plugin } from "vite";
 import type { PrintDoc } from "../src/domain/printDoc";
 import type { PrinterSettings } from "../src/domain/types";
+import { actionLevel, type Level } from "../src/domain/access";
 import { Auth, AuthError, type PublicSession } from "./auth";
 import { isPhone } from "../src/domain/device";
 import { loginPage, phonePage } from "./loginPage";
@@ -19,6 +20,8 @@ import {
 } from "./http";
 import { LANG_COOKIE, LANG_COOKIE_DAYS, parseLang } from "../src/i18n/i18n";
 
+const levelOf = (v: unknown): Level => (v === "owner" ? "owner" : "staff");
+
 export const FIRST_LOGIN_FILE = "first-login.txt";
 export { clientIp, COOKIE } from "./http";
 
@@ -32,8 +35,8 @@ export function createApi(
   store: SharedState, auth: Auth, printPolicy: PrintPolicy = defaultPrintPolicy(), plan: () => Plan = () => NO_LIMITS,
 ): Connect.NextHandleFunction {
   const sessionMaxAge = Math.floor((30 * 86_400_000) / 1000);
-  const requireManager = (who: PublicSession) => {
-    if (!who.manager) throw new AuthError("Enter the manager PIN first.", 403);
+  const requireOwner = (who: PublicSession) => {
+    if (!who.owner) throw new AuthError("Enter the owner code first.", 403);
   };
   const removeFirstLoginNote = () => fs.rmSync(path.join(auth.dir, FIRST_LOGIN_FILE), { force: true });
 
@@ -92,7 +95,7 @@ export function createApi(
       switch (route) {
         case "GET /api/me":
           setSessionCookie(req, res, token!, sessionMaxAge);
-          return send(res, 200, who);
+          return send(res, 200, { ...who, ownerAccount: auth.ownerAccount(), ownerCodeSet: auth.hasOwnerPin() });
         case "POST /api/logout":
           auth.logout(token!);
           setSessionCookie(req, res, "", 0);
@@ -111,27 +114,37 @@ export function createApi(
           return send(res, 200, { ok: true });
         }
         case "POST /api/pin/check": {
-          const { pin } = (await readJson(req)) as { pin: string };
-          auth.unlockManager(token!, pin);
+          const { pin, level } = (await readJson(req)) as { pin: string; level?: Level };
+          auth.unlock(token!, levelOf(level), pin);
+          return send(res, 200, { ok: true });
+        }
+        case "POST /api/pin/lock": {
+          const { level } = (await readJson(req)) as { level?: Level };
+          auth.lock(token!, levelOf(level));
+          return send(res, 200, { ok: true });
+        }
+        case "POST /api/pin/owner": {
+          const { password, pin } = (await readJson(req)) as { password: string; pin: string };
+          auth.setOwnerPinWithPassword(token!, password, pin, clientIp(req));
           return send(res, 200, { ok: true });
         }
         case "POST /api/pin": {
-          requireManager(who);
-          const { pin } = (await readJson(req)) as { pin: string };
-          auth.setPin(pin);
+          requireOwner(who);
+          const { pin, level } = (await readJson(req)) as { pin: string; level?: Level };
+          auth.setPin(levelOf(level), pin, token);
           return send(res, 200, { ok: true });
         }
         case "GET /api/users":
-          requireManager(who);
+          requireOwner(who);
           return send(res, 200, auth.listUsers());
         case "POST /api/users": {
-          requireManager(who);
+          requireOwner(who);
           const { username, password } = (await readJson(req)) as { username: string; password: string };
           auth.addUser(username, password);
           return send(res, 200, { ok: true });
         }
         case "POST /api/users/password": {
-          requireManager(who);
+          requireOwner(who);
           const { username, password } = (await readJson(req)) as { username: string; password: string };
           auth.setPassword(username, password);
           auth.endSessionsOf(username, username === who.username ? token : undefined);
@@ -139,9 +152,11 @@ export function createApi(
           return send(res, 200, { ok: true });
         }
         case "POST /api/users/remove": {
-          requireManager(who);
+          requireOwner(who);
           const { username } = (await readJson(req)) as { username: string };
           if (username === who.username) throw new AuthError("You can't remove the account you are signed in with.");
+          // Its password is what sets a forgotten owner code, so that must not pass to a staff account.
+          if (username === auth.ownerAccount()) throw new AuthError("You can't remove the owner's account.");
           auth.removeUser(username);
           return send(res, 200, { ok: true });
         }
@@ -152,6 +167,12 @@ export function createApi(
           return send(res, 200, store.snapshot());
         case "POST /api/action": {
           const body = (await readJson(req)) as { opId: string; action: never };
+          const need = actionLevel(body.action);
+          // 400: the device drops the change. A staff refusal is 403 with a code instead: the device
+          // keeps the change (it may be a sale) and sends it once someone enters the staff code.
+          if (need === "owner" && !who.owner) return send(res, 400, { error: "Enter the owner code first.", code: "owner_code" });
+          if (need === "staff" && !who.staff) return send(res, 403, { error: "Enter the staff code first.", code: "staff_code" });
+          if (need === "staff") auth.renewStaff(token!);
           return send(res, 200, store.apply(body.opId, checkPlan(store.snapshot().state, body.action, plan())));
         }
         case "POST /api/import": {
