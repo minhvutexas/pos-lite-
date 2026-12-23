@@ -250,6 +250,73 @@ export const VI: Record<string, string> = {
   Void: "Hủy phiếu",
   "Void ticket": "Hủy phiếu",
 
+  // --- Payroll ----------------------------------------------------------------------------
+  Payroll: "Trả lương", // CHECK: some salons just say "payroll"
+  "Previous pay period": "Kỳ lương trước",
+  "Next pay period": "Kỳ lương sau",
+  "This period is still running.": "Kỳ lương này chưa kết thúc.",
+  "Go to this period": "Về kỳ hiện tại",
+  "Hourly pay": "Lương theo giờ",
+  "Total payroll": "Tổng tiền lương",
+  Paid: "Đã trả",
+  "Still owed": "Còn phải trả",
+  Overpaid: "Trả dư",
+  Hours: "Số giờ",
+  Pay: "Lương",
+  "{hours} overtime": "{hours} tăng ca", // CHECK: or "overtime"
+  "{amount}/hour": "{amount}/giờ",
+  "{pct}% commission": "Hoa hồng {pct}%",
+  "Missing clock-out": "Thiếu giờ ra ca",
+  "Already paid for {dates}, which shares days with this period.": "Đã trả lương cho {dates}, có ngày trùng với kỳ này.",
+  "Hours & details": "Giờ làm & chi tiết",
+  "Pay slip": "Phiếu lương",
+  "PAY SLIP": "PHIẾU LƯƠNG",
+  "Print pay slip": "In phiếu lương",
+  "Mark paid": "Đánh dấu đã trả",
+  "Totals are before taxes. This page doesn't take out taxes or file anything; give the totals to your accountant or payroll service.":
+    "Các số tiền là trước thuế. Trang này không trừ thuế hay khai thuế; hãy đưa số tổng cho kế toán hoặc dịch vụ trả lương.",
+  "Before taxes. No taxes or deductions taken out.": "Trước thuế. Chưa trừ thuế hay khoản nào.",
+  "Payroll settings": "Cài đặt trả lương",
+  "First day of a pay period": "Ngày đầu của một kỳ lương",
+  "Pick the first day of any two-week period. All the others follow from it, every 14 days.":
+    "Chọn ngày đầu của một kỳ hai tuần bất kỳ. Các kỳ khác tính theo ngày đó, mỗi 14 ngày.",
+  "Pay hourly staff 1.5× after 40 hours in a week": "Trả 1.5× cho người làm theo giờ sau 40 giờ mỗi tuần",
+  "+ Add hours": "+ Thêm giờ",
+  "Add hours": "Thêm giờ",
+  "Edit hours": "Sửa giờ",
+  Day: "Ngày",
+  From: "Từ ngày",
+  To: "Đến ngày",
+  "Clock out": "Ra ca",
+  Overtime: "Tăng ca",
+  "No hours in this period. They are recorded with Clock in and Out on the Register.":
+    "Chưa có giờ làm trong kỳ này. Giờ được ghi khi bấm Vào ca và Ra ca ở Quầy tính tiền.",
+  "Remove these hours?": "Xóa giờ làm này?",
+  "Not paid yet for this period.": "Chưa trả lương kỳ này.",
+  "Undo payment": "Hủy lần trả này",
+  "Undo this payment of {amount}?": "Hủy lần trả {amount} này?",
+  "These hours overlap with other hours on {date}.": "Giờ này trùng với giờ làm khác ngày {date}.",
+  "Pick a day in this pay period.": "Chọn ngày trong kỳ lương này.",
+  "Pay {name}": "Trả lương {name}",
+  "This period is still running. Anything earned after this payment will show as still owed.":
+    "Kỳ lương này chưa kết thúc. Tiền làm thêm sau lần trả này sẽ hiện là còn phải trả.",
+  Check: "Check", // CHECK: what most salons say; the formal word is "séc"
+  Other: "Khác",
+  "Note (check number…)": "Ghi chú (số check…)",
+  "That is more than the {amount} still owed.": "Số này nhiều hơn {amount} còn phải trả.",
+  "Paying part cash, part check? Record one, then press Mark paid again for the rest.":
+    "Trả một phần tiền mặt, một phần check? Ghi một khoản, rồi bấm Đánh dấu đã trả lần nữa cho phần còn lại.",
+  "How they are paid": "Cách trả lương",
+  Hourly: "Theo giờ",
+  "Hourly rate ($)": "Lương mỗi giờ ($)",
+  "Does services and takes turns": "Làm dịch vụ và nhận turn",
+  "For the front desk: they clock in on the Register for their hours but are not on the turn list.":
+    "Dành cho người đứng quầy: họ vào ca ở Quầy tính tiền để tính giờ, nhưng không có trong danh sách turn.",
+  "Hours come from Clock in and Out on the Register. You can fix them in Payroll.":
+    "Giờ làm lấy từ Vào ca và Ra ca ở Quầy tính tiền. Có thể sửa trong Trả lương.",
+  "Clocked in now": "Đang trong ca",
+  "Clocked in, no turns": "Đang làm, không nhận turn",
+
   // --- Settings ---------------------------------------------------------------------------
   "Salon & checkout": "Tiệm & tính tiền",
   "Receipt printer": "Máy in hóa đơn",

@@ -14,9 +14,9 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-/** Every text the code translates directly: t("…"), rt("…") and translate(lang, "…"). */
+/** Every text the code translates directly: t("…"), rt("…"), st("…") and translate(lang, "…"). */
 function translatedTexts(): string[] {
-  const call = /(?:\b(?:t|rt)\(|translate\(\s*[\w.]+\s*,\s*)"((?:[^"\\]|\\.)*)"/g;
+  const call = /(?:\b(?:t|rt|st)\(|translate\(\s*[\w.]+\s*,\s*)"((?:[^"\\]|\\.)*)"/g;
   const out = new Set<string>();
   for (const f of [...sourceFiles(path.join(root, "src")), ...sourceFiles(path.join(root, "server"))]) {
     for (const m of fs.readFileSync(f, "utf8").matchAll(call)) out.add(JSON.parse(`"${m[1]}"`));
@@ -27,6 +27,7 @@ function translatedTexts(): string[] {
 /** Texts that reach t() through a table or a thrown error. */
 const INDIRECT = [
   // tables
+  "Payroll", "Cash", "Check", "Other",
   "Salon & checkout", "Receipt printer", "Services", "Technicians", "Accounts", "Backup & data",
   "This device's print dialog", "Network printer (IP address)", "Printer on the server (USB)",
   "Sold", "Reload", "Redeemed", "Refund", "Gift card",

@@ -3,7 +3,7 @@ import { centsToInput, fmt, parseMoney } from "../domain/money";
 import { testPageDoc } from "../domain/printDoc";
 import { pointsEarned } from "../domain/rewards";
 import { normalizeState, seedState } from "../domain/seed";
-import type { PosState, PrinterSettings, Service, Settings as SettingsT, Staff } from "../domain/types";
+import type { PayType, PosState, PrinterSettings, Service, Settings as SettingsT, Staff } from "../domain/types";
 import { addAccount, changeMyPassword, getMe, listAccounts, removeAccount, resetPassword, setPin, type Account } from "../state/account";
 import { checkPrinter, listServerPrinters, printOnServer, serverPrintingAvailable } from "../state/printing";
 import { newId, useStore } from "../state/store";
@@ -313,10 +313,10 @@ function StaffSettings() {
     <section className="panel">
       <div className="row between">
         <h2>{t("Technicians")}</h2>
-        <button className="btn primary" onClick={() => setEditing({ id: newId("t"), name: "", color: COLORS[state.staff.length % COLORS.length], commissionPct: 60, active: true })}>{t("+ Add technician")}</button>
+        <button className="btn primary" onClick={() => setEditing({ id: newId("t"), name: "", color: COLORS[state.staff.length % COLORS.length], commissionPct: 60, active: true, payType: "commission" })}>{t("+ Add technician")}</button>
       </div>
       <table className="data">
-        <thead><tr><th>{t("Name")}</th><th className="num">{t("Commission")}</th><th>{t("Status")}</th><th /></tr></thead>
+        <thead><tr><th>{t("Name")}</th><th className="num">{t("Pay")}</th><th>{t("Status")}</th><th /></tr></thead>
         <tbody>
           {state.staff.length === 0 && (
             <tr><td colSpan={4} className="empty">{t("No technicians yet. Tap + Add technician for each person who does services.")}</td></tr>
@@ -324,7 +324,7 @@ function StaffSettings() {
           {state.staff.map((s) => (
             <tr key={s.id} className={s.active ? "" : "voided"}>
               <td><span className="dot" style={{ background: s.color }} /> {s.name}</td>
-              <td className="num">{s.commissionPct}%</td>
+              <td className="num">{s.payType === "hourly" ? t("{amount}/hour", { amount: fmt(s.hourlyCents ?? 0) }) : `${s.commissionPct}%`}</td>
               <td>{s.active ? t("Active") : t("Inactive")}</td>
               <td className="num row end">
                 <button className="btn sm" onClick={() => setEditing(s)}>{t("Edit")}</button>
@@ -334,24 +334,51 @@ function StaffSettings() {
           ))}
         </tbody>
       </table>
-      {editing && (
-        <Modal title={editing.name ? t("Edit {name}", { name: editing.name }) : t("New technician")} onClose={() => setEditing(null)}>
-          <div className="form-grid">
-            <label className="field">{t("Name")}<input autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} /></label>
-            <label className="field">{t("Commission (%)")}<input type="number" value={editing.commissionPct} onChange={(e) => setEditing({ ...editing, commissionPct: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} /></label>
-          </div>
-          <div className="chips">
-            {COLORS.map((c) => (
-              <button key={c} className={`swatch ${editing.color === c ? "on" : ""}`} style={{ background: c }} onClick={() => setEditing({ ...editing, color: c })} aria-label={c} />
-            ))}
-          </div>
-          <div className="row end">
-            <button className="btn" onClick={() => setEditing(null)}>{t("Cancel")}</button>
-            <button className="btn primary" disabled={!editing.name.trim()} onClick={() => { dispatch({ type: "upsertStaff", staff: { ...editing, name: editing.name.trim() } }); setEditing(null); }}>{t("Save")}</button>
-          </div>
-        </Modal>
-      )}
+      {editing && <StaffForm staff={editing} onClose={() => setEditing(null)} />}
     </section>
+  );
+}
+
+function StaffForm({ staff, onClose }: { staff: Staff; onClose: () => void }) {
+  const { dispatch } = useStore();
+  const [s, setS] = useState(staff);
+  const [rate, setRate] = useState(staff.hourlyCents ? centsToInput(staff.hourlyCents) : "");
+  const hourly = s.payType === "hourly";
+  const hourlyCents = parseMoney(rate);
+  const save = () => {
+    dispatch({ type: "upsertStaff", staff: { ...s, name: s.name.trim(), hourlyCents: hourlyCents ?? s.hourlyCents } });
+    onClose();
+  };
+  return (
+    <Modal title={staff.name ? t("Edit {name}", { name: staff.name }) : t("New technician")} onClose={onClose}>
+      <div className="form-grid">
+        <label className="field span2">{t("Name")}<input autoFocus value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} /></label>
+        <label className="field">{t("How they are paid")}
+          <select value={s.payType ?? "commission"} onChange={(e) => setS({ ...s, payType: e.target.value as PayType })}>
+            <option value="commission">{t("Commission")}</option>
+            <option value="hourly">{t("Hourly")}</option>
+          </select>
+        </label>
+        {hourly
+          ? <label className="field">{t("Hourly rate ($)")}<input inputMode="decimal" placeholder="15.00" value={rate} onChange={(e) => setRate(e.target.value)} /></label>
+          : <label className="field">{t("Commission (%)")}<input type="number" value={s.commissionPct} onChange={(e) => setS({ ...s, commissionPct: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} /></label>}
+      </div>
+      <label className="field checkbox">
+        <input type="checkbox" checked={!s.noTurns} onChange={(e) => setS({ ...s, noTurns: !e.target.checked })} />
+        {t("Does services and takes turns")}
+      </label>
+      {s.noTurns && <p className="muted small">{t("For the front desk: they clock in on the Register for their hours but are not on the turn list.")}</p>}
+      {hourly && <p className="muted small">{t("Hours come from Clock in and Out on the Register. You can fix them in Payroll.")}</p>}
+      <div className="chips">
+        {COLORS.map((c) => (
+          <button key={c} className={`swatch ${s.color === c ? "on" : ""}`} style={{ background: c }} onClick={() => setS({ ...s, color: c })} aria-label={c} />
+        ))}
+      </div>
+      <div className="row end">
+        <button className="btn" onClick={onClose}>{t("Cancel")}</button>
+        <button className="btn primary" disabled={!s.name.trim() || (hourly && !hourlyCents)} onClick={save}>{t("Save")}</button>
+      </div>
+    </Modal>
   );
 }
 

@@ -211,6 +211,9 @@ td.num.row { display: flex; justify-content: flex-end; margin: 0; }
 .turn-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.15rem; padding: 0 0.3rem 0.3rem; }
 .turn-actions .btn.sm { padding: 0.3rem 0.45rem; min-width: 34px; }
 .hint { margin-top: 1rem; }
+.turn.helper { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem; }
+.turn.helper .btn { margin-left: auto; }
+
 
 /* ---------- modals ---------- */
 .modal-backdrop {
@@ -275,6 +278,7 @@ td.num.row { display: flex; justify-content: flex-end; margin: 0; }
 
 /* ---------- receipt ---------- */
 .receipt { font-family: Consolas, "Courier New", monospace; font-size: 0.85rem; max-width: 320px; margin: 0 auto; padding: 1rem; border: 1px dashed var(--line); }
+.receipt.print-preview { max-width: 100%; }
 .receipt h3 { text-align: center; margin: 0; font-size: 1.05rem; }
 .receipt > p:first-of-type { text-align: center; }
 .receipt p { margin: 0.15rem 0; }
@@ -300,6 +304,11 @@ td.num.row { display: flex; justify-content: flex-end; margin: 0; }
 .swatch { width: 36px; height: 36px; border-radius: 50%; border: 3px solid transparent; cursor: pointer; }
 .swatch.on { border-color: var(--ink); }
 input[type="date"] { width: auto; }
+
+.period-nav { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.payroll td { white-space: nowrap; }
+.payroll td:first-child { white-space: normal; }
+.payroll .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; }
 
 /* ---------- kiosk ---------- */
 .kiosk { min-height: 100vh; background: linear-gradient(160deg, #2e1065, #7c3aed); padding: 1.5rem; color: #fff; }
@@ -335,22 +344,26 @@ input[type="date"] { width: auto; }
   .register { grid-template-columns: 1fr; height: auto; }
   .checkout, .cards-2, .form-grid { grid-template-columns: 1fr; }
   .span2 { grid-column: auto; }
+  .payroll .sales { display: none; }
   .page-head .search { width: 100%; }
 }
 
 /* ---------- printing ---------- */
 @media print {
   body { background: #fff; }
-  .sidebar, .page-head .row, .btn, .tabs, .lang-switch { display: none !important; }
+  .sidebar, .page-head .row, .btn, .tabs, .lang-switch, .no-print { display: none !important; }
   .app { display: block; }
   .main { padding: 0; }
   /* With a receipt open, print only the receipt (80mm thermal friendly). */
   body:has(.receipt) .app { display: none; }
   body:has(.receipt) .modal-backdrop { position: static; background: none; padding: 0; display: block; }
   body:has(.receipt) .modal { box-shadow: none; max-height: none; width: 80mm; }
+  body:has(.receipt) .modal-body { padding: 0; }
   body:has(.receipt) .modal-head, body:has(.receipt) .change,
   body:has(.receipt) .modal .ok, body:has(.receipt) .modal .error { display: none; }
   .receipt { border: 0; padding: 0; max-width: none; }
+  /* 48 characters have to fit across 80mm paper. */
+  .receipt.print-preview { font-size: 9px; overflow: visible; }
 }
 
 /* Customer limit / upgrade message (src/ui/PlanNotice.tsx) */

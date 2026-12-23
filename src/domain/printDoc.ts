@@ -74,7 +74,7 @@ export function testPageDoc(settings: Settings, at: Date = new Date()): PrintDoc
   ];
 }
 
-function header(settings: Settings): PrintDoc {
+export function header(settings: Settings): PrintDoc {
   const doc: PrintDoc = [{ kind: "text", text: settings.salonName, align: "center", bold: true, big: true }];
   if (settings.address) doc.push({ kind: "text", text: settings.address, align: "center" });
   if (settings.phone) doc.push({ kind: "text", text: settings.phone, align: "center" });

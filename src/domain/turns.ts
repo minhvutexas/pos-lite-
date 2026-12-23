@@ -1,4 +1,10 @@
-import type { TurnEntry } from "./types";
+import { dayKey } from "./money";
+import type { PosState, TurnEntry } from "./types";
+
+/** Today's turn list. Yesterday's is over, so people clock in again (and get their hours). */
+export function turnsToday(state: PosState, now: number): TurnEntry[] {
+  return state.turnDay === dayKey(new Date(now)) ? state.turns : [];
+}
 
 /** Fewest turns goes first; ties go to whoever clocked in earliest. */
 export function turnOrder(entries: TurnEntry[]): TurnEntry[] {

@@ -1,4 +1,5 @@
 import { dayKey, percentOf } from "./money";
+import { ratesOf } from "./payroll";
 import { salesByStaff } from "./ticket";
 import type { PaymentMethod, PosState, Ticket } from "./types";
 
@@ -64,8 +65,8 @@ export function dailyReport(state: PosState, day: string): DailyReport {
     }
   }
   for (const r of staffMap.values()) {
-    const pct = state.staff.find((s) => s.id === r.staffId)?.commissionPct ?? 0;
-    r.commissionCents = percentOf(r.salesCents, pct);
+    const rates = ratesOf(state, r.staffId);
+    r.commissionCents = rates.payType === "commission" ? percentOf(r.salesCents, rates.commissionPct) : 0;
     r.payoutCents = r.commissionCents + r.tipsCents;
   }
 
@@ -110,6 +111,6 @@ export function reportToCsv(r: DailyReport): string {
   return lines.map((row) => row.map(csvCell).join(",")).join("\r\n");
 }
 
-function csvCell(v: string): string {
+export function csvCell(v: string): string {
   return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }

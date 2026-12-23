@@ -11,6 +11,7 @@ A point-of-sale system for nail salons. It runs in the browser on a front-desk P
 - **Customers**: phone lookup, visits, total spent, points, birthday, notes, visit history.
 - **Gift cards**: sell, reload, check balance, history. Redeem at checkout.
 - **Reports** (PIN): daily sales, discounts, tax, tips, payment types, cash in drawer, gift card sales, technician commission and payout, voiding tickets, CSV export for Excel.
+- **Payroll** (PIN): every two weeks, what each person earned: commission or hourly pay, plus tips. Hours come from Clock in / Out on the Register and can be fixed here; hourly staff get 1.5× after 40 hours in a week (you can turn this off). Print a pay slip, mark people paid (cash, check, or part of each) and export to Excel. Set the first day of a pay period at the bottom of the page. Totals are before taxes.
 - **Settings** (PIN): salon info, tax, loyalty, half-turn threshold, manager PIN, receipt printer, services, technicians, backup and restore.
 - **English / Tiếng Việt**: every screen and site page (intro, sign-up, sign-in, /admin, kiosk) has a language switch. Each device remembers its own choice (the `pos_lang` cookie); a browser set to Vietnamese starts in Vietnamese. Printed receipts follow Settings → Receipt language (English by default, since they go to customers). Thermal printers print Vietnamese without accent marks. The Vietnamese is in `src/i18n/vi.ts`, keyed by the English text.
 
@@ -135,7 +136,7 @@ Receipts are plain ASCII, as most thermal printers expect: Vietnamese accents ar
 
 ## Code layout
 
-- `src/domain/`: pure TypeScript business logic, unit tested (`reducer.ts`, `ticket.ts`, `turns.ts`, `report.ts`, `printDoc.ts` for receipt layout). All money is integer cents.
+- `src/domain/`: pure TypeScript business logic, unit tested (`reducer.ts`, `ticket.ts`, `turns.ts`, `report.ts`, `payroll.ts`, `printDoc.ts` for receipt layout). All money is integer cents.
 - `src/state/sync.ts`: keeps each device in step with the server: sends actions, applies everyone's changes live, queues while offline. `store.tsx` wraps it for React.
 - `server/`: the API that `vite preview` / `vite` serve under `/api` (`plugin.ts`), the shared data file (`sharedState.ts`) and the printer connector (`printer.ts`).
 - `src/screens/`: Register, Checkout, Receipt, CheckIn, Customers, GiftCards, Reports, Settings.

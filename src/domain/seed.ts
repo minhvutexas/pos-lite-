@@ -42,6 +42,8 @@ export function demoState(): PosState {
       managerPin: "1234",
       receiptFooter: "Thank you! See you again soon.",
       receiptLang: "en",
+      payPeriodStart: "2026-12-21", // a Monday
+      payOvertime: true,
       printer: { mode: "browser", host: "", port: 9100, cupsName: "", paperWidthMm: 80, autoPrint: false },
     },
     services: [
@@ -72,5 +74,7 @@ export function demoState(): PosState {
     giftCards: [],
     turnDay: "",
     turns: [],
+    shifts: [],
+    payrollPayments: [],
   };
 }

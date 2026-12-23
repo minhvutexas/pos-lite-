@@ -17,6 +17,41 @@ export type Staff = {
   color: string;
   commissionPct: number;
   active: boolean;
+  /** How this person is paid. Missing (saved before hourly pay existed): commission. */
+  payType?: PayType;
+  hourlyCents?: number;
+  /** Front desk and other helpers: they clock in for their hours but take no turns or services. */
+  noTurns?: boolean;
+};
+
+export type PayType = "commission" | "hourly";
+
+/** Time worked, from clock-in to clock-out. No outAt: still clocked in, or forgot to clock out. */
+export type Shift = {
+  id: string;
+  staffId: string;
+  inAt: string;
+  outAt?: string;
+};
+
+export type PayRates = {
+  payType: PayType;
+  commissionPct: number;
+  hourlyCents: number;
+  overtime: boolean;
+};
+
+/** Money paid to one person for one pay period. A period can have several (part cash, part check). */
+export type PayrollPayment = {
+  id: string;
+  staffId: string;
+  periodStart: string; // YYYY-MM-DD
+  paidAt: string;
+  amountCents: number;
+  method: "cash" | "check" | "other";
+  note: string; // check number etc.
+  /** The rates used, so a later raise doesn't change a period that was already paid. */
+  rates: PayRates;
 };
 
 export type Customer = {
@@ -126,6 +161,10 @@ export type Settings = {
   /** Language of printed receipts (they are for customers). Each device picks its own screen language. */
   receiptLang: Lang;
   printer: PrinterSettings;
+  /** First day (YYYY-MM-DD) of any one pay period; the others follow every 14 days. */
+  payPeriodStart: string;
+  /** Hourly staff earn 1.5x after 40 hours in a week. */
+  payOvertime: boolean;
 };
 
 export type PosState = {
@@ -137,4 +176,6 @@ export type PosState = {
   giftCards: GiftCard[];
   turnDay: string; // local YYYY-MM-DD the turn list belongs to
   turns: TurnEntry[];
+  shifts: Shift[];
+  payrollPayments: PayrollPayment[];
 };
