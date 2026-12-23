@@ -3,11 +3,13 @@ import { centsToInput, fmt, parseMoney } from "../domain/money";
 import { testPageDoc } from "../domain/printDoc";
 import { pointsEarned } from "../domain/rewards";
 import { normalizeState, seedState } from "../domain/seed";
+import type { Level } from "../domain/access";
 import type { PayType, PosState, PrinterSettings, Service, Settings as SettingsT, Staff } from "../domain/types";
 import { addAccount, changeMyPassword, getMe, listAccounts, removeAccount, resetPassword, setPin, type Account } from "../state/account";
 import { checkPrinter, listServerPrinters, printOnServer, serverPrintingAvailable } from "../state/printing";
 import { newId, useStore } from "../state/store";
-import { download, Modal, PinPrompt, PrintPreview } from "../ui/common";
+import { CodePrompt } from "../ui/codes";
+import { download, Modal, PrintPreview } from "../ui/common";
 import { LANG_NAMES, type Lang } from "../i18n/i18n";
 import { locale, t } from "../i18n/lang";
 
@@ -48,7 +50,7 @@ function SalonSettings() {
   const [saved, setSaved] = useState(false);
   const set = <K extends keyof SettingsT>(k: K, v: SettingsT[K]) => { setS({ ...s, [k]: v }); setSaved(false); };
   const num = (v: string) => Math.max(0, Number(v) || 0);
-  const pinOk = !pinHere || /^\d{4,8}$/.test(s.managerPin);
+  const pinOk = !pinHere || (/^\d{4,8}$/.test(s.managerPin) && /^(\d{4,8})?$/.test(s.staffPin) && s.staffPin !== s.managerPin);
 
   return (
     <section className="panel">
@@ -58,7 +60,8 @@ function SalonSettings() {
         <label className="field span2">{t("Address")}<input value={s.address} onChange={(e) => set("address", e.target.value)} /></label>
         <label className="field">{t("Sales tax on services (%)")}<input type="number" step="0.01" value={s.taxRatePct} onChange={(e) => set("taxRatePct", num(e.target.value))} /></label>
         <label className="field">{t("Half turn when tech's ticket is under ($)")}<input inputMode="decimal" value={halfTurn} onChange={(e) => { setHalfTurn(e.target.value); setSaved(false); }} /></label>
-        {pinHere && <label className="field">{t("Manager PIN (4–8 digits)")}<input inputMode="numeric" value={s.managerPin} onChange={(e) => set("managerPin", e.target.value.replace(/\D/g, ""))} /></label>}
+        {pinHere && <label className="field">{t("Owner code (4–8 digits)")}<input inputMode="numeric" value={s.managerPin} onChange={(e) => set("managerPin", e.target.value.replace(/\D/g, ""))} /></label>}
+        {pinHere && <label className="field">{t("Staff code (4–8 digits, different)")}<input inputMode="numeric" value={s.staffPin} onChange={(e) => set("staffPin", e.target.value.replace(/\D/g, ""))} /></label>}
         <label className="field span2">{t("Receipt footer")}<input value={s.receiptFooter} onChange={(e) => set("receiptFooter", e.target.value)} /></label>
         <label className="field">{t("Receipt language")}
           <select value={s.receiptLang} onChange={(e) => set("receiptLang", e.target.value as Lang)}>
@@ -92,7 +95,10 @@ function SalonSettings() {
         <button className="btn primary" disabled={!pinOk} onClick={() => {
           // The printer has its own tab and Save button; don't overwrite it from here.
           const settings: Partial<SettingsT> = { ...s, printer: state.settings.printer, halfTurnBelowCents: parseMoney(halfTurn) ?? s.halfTurnBelowCents };
-          if (!pinHere) delete settings.managerPin;
+          if (!pinHere) {
+            delete settings.managerPin;
+            delete settings.staffPin;
+          }
           dispatch({ type: "updateSettings", settings });
           setSaved(true);
         }}>{t("Save settings")}</button>
@@ -382,7 +388,7 @@ function StaffForm({ staff, onClose }: { staff: Staff; onClose: () => void }) {
   );
 }
 
-/** Sign-in accounts, your own password and the manager PIN. All kept on the server. */
+/** Sign-in accounts, your own password and the owner and staff codes. All kept on the server. */
 function AccountSettings() {
   const [me, setMe] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -391,12 +397,12 @@ function AccountSettings() {
   const [newPass, setNewPass] = useState("");
   const [current, setCurrent] = useState("");
   const [mine, setMine] = useState("");
-  const [pin, setPinValue] = useState("");
+  const [ownerAccount, setOwnerAccount] = useState("");
   const [resetFor, setResetFor] = useState<string | null>(null);
   const [resetPass, setResetPass] = useState("");
 
   const load = useCallback(() => {
-    getMe().then((m) => setMe(m.username), () => {});
+    getMe().then((m) => { setMe(m.username); setOwnerAccount(m.ownerAccount); }, () => {});
     listAccounts().then(setAccounts, (e: Error) => setMsg({ ok: false, text: t(e.message) }));
   }, []);
   useEffect(load, [load]);
@@ -424,11 +430,11 @@ function AccountSettings() {
         <tbody>
           {accounts.map((a) => (
             <tr key={a.username}>
-              <td>{a.username}{a.username === me && <span className="muted"> {t("(you)")}</span>}</td>
+              <td>{a.username}{a.username === me && <span className="muted"> {t("(you)")}</span>}{a.username === ownerAccount && <span className="muted"> {t("(owner)")}</span>}</td>
               <td>{new Date(a.createdAt).toLocaleDateString(locale())}</td>
               <td className="num row end">
                 <button className="btn sm" onClick={() => { setResetFor(a.username); setResetPass(""); }}>{t("Reset password")}</button>
-                {a.username !== me && (
+                {a.username !== me && a.username !== ownerAccount && (
                   <button className="btn sm danger-outline" onClick={() => {
                     if (window.confirm(t("Remove the account \"{name}\"? Devices signed in with it are signed out.", { name: a.username }))) {
                       void run(() => removeAccount(a.username), t("Removed {name}.", { name: a.username }));
@@ -465,17 +471,12 @@ function AccountSettings() {
         </button>
       </div>
 
-      <h2>{t("Manager PIN")}</h2>
-      <p className="muted small">{t("Opens Reports and Settings and confirms voids. The server checks it; it is never sent to devices.")}</p>
-      <div className="form-grid">
-        <label className="field">{t("New PIN (4–8 digits)")}<input inputMode="numeric" type="password" autoComplete="off" value={pin} onChange={(e) => setPinValue(e.target.value.replace(/\D/g, ""))} /></label>
-      </div>
-      <div className="row end">
-        <button className="btn primary" disabled={!/^\d{4,8}$/.test(pin)}
-          onClick={() => run(() => setPin(pin), t("Manager PIN changed."), () => setPinValue(""))}>
-          {t("Change PIN")}
-        </button>
-      </div>
+      <h2>{t("Codes")}</h2>
+      <p className="muted small">{t("Other devices have to enter the new code after you change it. The server checks the codes; they are never sent to devices.")}</p>
+      <CodeForm level="owner" title={t("Owner code")} help={t("Only for you. Opens Payroll and Settings, and works anywhere the staff code does.")}
+        onSave={(pin, done) => run(() => setPin("owner", pin), t("Owner code changed."), done)} />
+      <CodeForm level="staff" title={t("Staff code")} help={t("For your team. Opens the Register, Customers, Gift cards and Reports, and confirms voids. Check-in needs no code.")}
+        onSave={(pin, done) => run(() => setPin("staff", pin), t("Staff code changed."), done)} />
 
       {resetFor && (
         <Modal title={t("New password for {name}", { name: resetFor })} onClose={() => setResetFor(null)}>
@@ -493,6 +494,26 @@ function AccountSettings() {
         </Modal>
       )}
     </section>
+  );
+}
+
+function CodeForm({ level, title, help, onSave }: {
+  level: Level; title: string; help: string; onSave: (pin: string, done: () => void) => Promise<void>;
+}) {
+  const [pin, setValue] = useState("");
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void onSave(pin, () => setValue("")); }}>
+      <h3>{title}</h3>
+      <p className="muted small">{help}</p>
+      <div className="form-grid">
+        <label className="field">{level === "owner" ? t("New owner code (4–8 digits)") : t("New staff code (4–8 digits)")}
+          <input inputMode="numeric" type="password" autoComplete="off" maxLength={8} value={pin} onChange={(e) => setValue(e.target.value.replace(/\D/g, ""))} />
+        </label>
+      </div>
+      <div className="row end">
+        <button className="btn primary" type="submit" disabled={!/^\d{4,8}$/.test(pin)}>{level === "owner" ? t("Change owner code") : t("Change staff code")}</button>
+      </div>
+    </form>
   );
 }
 
@@ -533,7 +554,7 @@ function DataSettings() {
       <h2>{t("Danger zone")}</h2>
       <button className="btn danger" onClick={() => setConfirmReset(true)}>{t("Erase all data")}</button>
       {confirmReset && (
-        <PinPrompt title={t("Erase ALL tickets, customers and gift cards?")} onCancel={() => setConfirmReset(false)}
+        <CodePrompt level="owner" title={t("Erase ALL tickets, customers and gift cards?")} onCancel={() => setConfirmReset(false)}
           onConfirm={() => { dispatch({ type: "replaceState", state: seedState() }); setConfirmReset(false); setMsg(t("All data erased.")); }} />
       )}
     </section>

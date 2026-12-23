@@ -14,7 +14,7 @@ export interface Transport {
   /** true when the POS server answers, false when the app is hosted as plain files. Throws when offline. */
   hasServer(): Promise<boolean>;
   getState(): Promise<Snapshot>;
-  /** Throws RejectedError when the server refuses the action, any other error when unreachable. */
+  /** Throws RejectedError when the server refuses the action, LockedError when it needs the staff code, any other error when unreachable. */
   postAction(op: Op): Promise<void>;
   importState(opId: string, state: PosState): Promise<boolean>;
   /** Live updates. onOpen runs on every (re)connect. Returns an unsubscribe function. */
@@ -22,6 +22,8 @@ export interface Transport {
 }
 
 export class RejectedError extends Error {}
+/** The server wants the staff code first. The change is kept and sent after unlock(). */
+export class LockedError extends Error {}
 
 export type SyncStatus = "local" | "connecting" | "online" | "offline";
 
@@ -63,6 +65,8 @@ function hasData(s: PosState | null): boolean {
 export class SyncClient {
   status: SyncStatus;
   state: PosState;
+  /** True when the server refused a change until someone enters the staff code. */
+  locked = false;
   private confirmed: PosState;
   private version = 0;
   private pending: Op[];
@@ -154,6 +158,27 @@ export class SyncClient {
     void this.flush();
   }
 
+  /** The staff code was entered: send what was waiting for it. */
+  unlock() {
+    this.locked = false;
+    for (const fn of this.listeners) fn();
+    void this.flush();
+  }
+
+  /** Runs fn once everything done on this device has reached the server. Returns a cancel function. */
+  whenSent(fn: () => void): () => void {
+    if (this.pending.length === 0) {
+      fn();
+      return () => {};
+    }
+    const off = this.subscribe(() => {
+      if (this.pending.length > 0) return;
+      off();
+      fn();
+    });
+    return off;
+  }
+
   /** Replaces device-only state when another tab on this device changed it. */
   replaceLocal(state: PosState) {
     if (this.status !== "local") return;
@@ -228,6 +253,11 @@ export class SyncClient {
           await this.transport.postAction(op);
           this.sent.add(op.opId);
         } catch (e) {
+          if (e instanceof LockedError) {
+            this.locked = true;
+            for (const fn of this.listeners) fn();
+            return;
+          }
           if (!(e instanceof RejectedError)) {
             this.setStatus("offline");
             this.scheduleRetry(() => this.resync());

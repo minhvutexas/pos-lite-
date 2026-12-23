@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { Level } from "../src/domain/access";
 
 /**
- * Accounts, sign-in sessions and the manager PIN, kept on the server in
- * POS_DATA_DIR/auth.json. Passwords and the PIN are stored as scrypt hashes;
+ * Accounts, sign-in sessions and the owner and staff codes, kept on the server in
+ * POS_DATA_DIR/auth.json. Passwords and codes are stored as scrypt hashes;
  * session tokens are stored as SHA-256 hashes, so the file alone can't be used
  * to sign in.
  */
@@ -18,15 +19,22 @@ export class AuthError extends Error {
 }
 
 type User = { username: string; hash: string; createdAt: string };
-type Session = { id: string; username: string; createdAt: number; lastSeen: number; managerUntil: number };
-type Stored = { users: User[]; pinHash: string; sessions: Session[] };
+type Session = { id: string; username: string; createdAt: number; lastSeen: number; staffUntil: number; ownerUntil: number };
+/**
+ * `pinHash` is the staff code. It was the single manager PIN before there were two codes, so staff
+ * who knew that PIN keep the everyday screens but not Payroll and Settings.
+ * `ownerPinHash` is empty until the owner picks an owner code.
+ */
+type Stored = { users: User[]; pinHash: string; ownerPinHash: string; sessions: Session[] };
 
-export type PublicSession = { username: string; manager: boolean };
+export type PublicSession = { username: string; staff: boolean; owner: boolean };
 
 export const SESSION_DAYS = 30;
 const SESSION_MS = SESSION_DAYS * 86_400_000;
-/** How long the manager PIN stays unlocked for one signed-in device. */
-const MANAGER_MS = 12 * 3_600_000;
+/** A device stays unlocked this long after the code was entered or, for the staff code, last needed. */
+const UNLOCK_MS = 12 * 3_600_000;
+/** Using the staff screens pushes the end back, written to disk at most this often. */
+const RENEW_MS = 3_600_000;
 /** lastSeen is written to disk at most this often, to avoid a write on every request. */
 const TOUCH_MS = 6 * 3_600_000;
 export const MIN_PASSWORD = 8;
@@ -79,10 +87,12 @@ export class Auth {
   // GUESS: limits picked to stop password/PIN guessing without locking out a busy salon.
   private loginByUser = new Limiter(10, 15 * 60_000);
   private loginByIp = new Limiter(50, 15 * 60_000);
-  private pinBySession = new Limiter(5, 10 * 60_000);
+  private staffPinTries = new Limiter(5, 10 * 60_000);
+  /** Per account, not per session: signing in again must not give staff more guesses. */
+  private ownerPinTries = new Limiter(10, 10 * 60_000);
 
   /**
-   * @param legacyPin the manager PIN found in the old shared data, moved here the first time.
+   * @param legacyPin the PIN found in the old shared data, moved here the first time.
    */
   constructor(dir: string, legacyPin?: string) {
     this.dir = dir;
@@ -90,9 +100,11 @@ export class Auth {
     fs.mkdirSync(dir, { recursive: true });
     if (fs.existsSync(this.file)) {
       const raw = JSON.parse(fs.readFileSync(this.file, "utf8")) as Partial<Stored>;
-      this.data = { users: raw.users ?? [], pinHash: raw.pinHash ?? "", sessions: raw.sessions ?? [] };
+      // Devices signed in before there was a staff code keep working today, then ask for it.
+      const sessions = (raw.sessions ?? []).map((s) => ({ ...s, staffUntil: s.staffUntil ?? Date.now() + UNLOCK_MS, ownerUntil: s.ownerUntil ?? 0 }));
+      this.data = { users: raw.users ?? [], pinHash: raw.pinHash ?? "", ownerPinHash: raw.ownerPinHash ?? "", sessions };
     } else {
-      this.data = { users: [], pinHash: "", sessions: [] };
+      this.data = { users: [], pinHash: "", ownerPinHash: "", sessions: [] };
     }
     if (!this.data.pinHash) {
       this.data.pinHash = hashSecret(legacyPin && PIN.test(legacyPin) ? legacyPin : "1234");
@@ -175,7 +187,7 @@ export class Auth {
     const name = this.verifyPassword(username, password, ip, now);
     const token = crypto.randomBytes(32).toString("base64url");
     this.data.sessions = this.data.sessions.filter((s) => now - s.lastSeen < SESSION_MS);
-    this.data.sessions.push({ id: sha256(token), username: name, createdAt: now, lastSeen: now, managerUntil: 0 });
+    this.data.sessions.push({ id: sha256(token), username: name, createdAt: now, lastSeen: now, staffUntil: 0, ownerUntil: 0 });
     this.save();
     return token;
   }
@@ -204,26 +216,90 @@ export class Auth {
       s.lastSeen = now;
       this.save();
     }
-    return { username: s.username, manager: s.managerUntil > now };
+    return { username: s.username, staff: s.staffUntil > now, owner: s.ownerUntil > now };
   }
 
-  /** Checks the manager PIN; when right, unlocks manager screens for this device for a while. */
-  unlockManager(token: string, pin: string, now = Date.now()) {
+  /** The salon owner's account: the first one made (at sign-up, or on the server's first start). */
+  ownerAccount(): string {
+    return this.data.users[0]?.username ?? "";
+  }
+
+  hasOwnerPin(): boolean {
+    return !!this.data.ownerPinHash;
+  }
+
+  /** Checks a code; when right, unlocks this device. The owner code also opens what the staff code opens. */
+  unlock(token: string, level: Level, pin: string, now = Date.now()) {
     const s = this.find(token, now);
     if (!s) throw new AuthError("Sign in again.", 401);
-    if (this.pinBySession.blocked(s.id, now)) throw new AuthError("Too many wrong PINs. Wait 10 minutes.", 429);
-    if (!checkSecret(String(pin ?? ""), this.data.pinHash)) {
-      this.pinBySession.fail(s.id, now);
-      throw new AuthError("Wrong PIN.", 403);
+    if (level === "owner" && !this.hasOwnerPin()) throw new AuthError("Choose an owner code first.", 403);
+    if (this.staffPinTries.blocked(s.id, now) || (level === "owner" && this.ownerPinTries.blocked(s.username, now))) {
+      throw new AuthError("Too many wrong codes. Wait 10 minutes.", 429);
     }
-    this.pinBySession.clear(s.id);
-    s.managerUntil = now + MANAGER_MS;
+    const code = String(pin ?? "");
+    // The staff prompt takes the owner code too, except while owner guesses are blocked.
+    const isOwner = this.hasOwnerPin() && !this.ownerPinTries.blocked(s.username, now) && checkSecret(code, this.data.ownerPinHash);
+    if (!isOwner && !(level === "staff" && checkSecret(code, this.data.pinHash))) {
+      this.staffPinTries.fail(s.id, now);
+      this.ownerPinTries.fail(s.username, now);
+      throw new AuthError("Wrong code.", 403);
+    }
+    this.staffPinTries.clear(s.id);
+    // Only the owner code clears owner guesses, or staff could reset the count with their own code.
+    if (isOwner) this.ownerPinTries.clear(s.username);
+    s.staffUntil = now + UNLOCK_MS;
+    if (level === "owner") s.ownerUntil = now + UNLOCK_MS;
     this.save();
   }
 
-  setPin(pin: string) {
-    if (!PIN.test(String(pin ?? ""))) throw new AuthError("The PIN must be 4–8 digits.");
-    this.data.pinHash = hashSecret(pin);
+  /** Locks this device again: only the owner screens, or everything. */
+  lock(token: string, level: Level, now = Date.now()) {
+    const s = this.find(token, now);
+    if (!s) return;
+    s.ownerUntil = 0;
+    if (level === "staff") s.staffUntil = 0;
+    this.save();
+  }
+
+  /** Keeps a device that is in use unlocked, so the code is asked for after a break and not mid-sale. */
+  renewStaff(token: string, now = Date.now()) {
+    const s = this.find(token, now);
+    if (!s || s.staffUntil <= now || s.staffUntil - now > UNLOCK_MS - RENEW_MS) return;
+    s.staffUntil = now + UNLOCK_MS;
+    this.save();
+  }
+
+  /** Changes a code. Other devices have to enter the new one. */
+  setPin(level: Level, pin: string, keepToken?: string) {
+    const code = String(pin ?? "");
+    if (!PIN.test(code)) throw new AuthError("The code must be 4–8 digits.");
+    const other = level === "owner" ? this.data.pinHash : this.data.ownerPinHash;
+    if (other && checkSecret(code, other)) throw new AuthError("The owner code and the staff code must be different.");
+    if (level === "owner") this.data.ownerPinHash = hashSecret(code);
+    else this.data.pinHash = hashSecret(code);
+    const keep = keepToken ? sha256(keepToken) : "";
+    for (const s of this.data.sessions) {
+      if (s.id === keep) continue;
+      s.ownerUntil = 0;
+      if (level === "staff") s.staffUntil = 0;
+    }
+    this.save();
+  }
+
+  /** Picks the first owner code, or replaces a forgotten one, with the password of the owner's account. */
+  setOwnerPinWithPassword(token: string, password: string, pin: string, ip: string, now = Date.now()) {
+    const s = this.find(token, now);
+    if (!s) throw new AuthError("Sign in again.", 401);
+    try {
+      this.verifyPassword(this.ownerAccount(), password, ip, now);
+    } catch (e) {
+      if (e instanceof AuthError && e.status === 401) throw new AuthError("That password is wrong.", 403);
+      throw e;
+    }
+    this.setPin("owner", pin, token);
+    this.ownerPinTries.clear(s.username);
+    s.staffUntil = now + UNLOCK_MS;
+    s.ownerUntil = now + UNLOCK_MS;
     this.save();
   }
 

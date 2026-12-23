@@ -9,7 +9,9 @@ import { Settings } from "./screens/Settings";
 import { getMe, signOut } from "./state/account";
 import { usePlan } from "./state/plan";
 import { useStore } from "./state/store";
-import { LangSwitch, PinGate, SyncBadge } from "./ui/common";
+import { lock, useLocks, useLockWatch } from "./state/locks";
+import { CodeGate } from "./ui/codes";
+import { LangSwitch, SyncBadge } from "./ui/common";
 import { locale, t } from "./i18n/lang";
 
 const SCREENS = {
@@ -22,6 +24,9 @@ const SCREENS = {
   settings: { label: "Settings", icon: "⚙️" },
 } as const;
 type ScreenId = keyof typeof SCREENS;
+
+/** Customers use Check-in, so it needs no code. Payroll and Settings need the owner's, the rest the staff code. */
+const OWNER_SCREENS: readonly ScreenId[] = ["payroll", "settings"];
 
 function screenFromHash(): ScreenId {
   // "#/settings/services" opens Settings on its Services tab.
@@ -36,6 +41,8 @@ export default function App() {
   const plan = usePlan();
   // Gift cards stay hidden until the site owner turns them on for this salon.
   const giftCardsOn = plan?.giftCards === true;
+  const ownerScreen = OWNER_SCREENS.includes(screen);
+  useLockWatch(ownerScreen && !kiosk);
 
   useEffect(() => {
     const onHash = () => setScreen(screenFromHash());
@@ -69,20 +76,36 @@ export default function App() {
           <span className="nav-label">{t("Open kiosk")}</span>
         </a>
         <SyncBadge />
+        <LockButton />
         <SignedIn />
         <LangSwitch />
         <Clock />
       </nav>
       <main className="main">
-        {screen === "register" && <Register />}
-        {screen === "checkin" && <CheckIn />}
-        {screen === "customers" && <Customers />}
-        {screen === "giftcards" && (giftCardsOn ? <GiftCards /> : plan && <div className="page"><h1>{t("Gift cards")}</h1><p className="muted">{t("Gift cards are not part of your plan yet. Contact us to turn them on.")}</p></div>)}
-        {screen === "reports" && <PinGate><Reports /></PinGate>}
-        {screen === "payroll" && <PinGate><Payroll /></PinGate>}
-        {screen === "settings" && <PinGate><Settings /></PinGate>}
+        {screen === "checkin" ? <CheckIn /> : (
+          <CodeGate key={ownerScreen ? "owner" : "staff"} level={ownerScreen ? "owner" : "staff"}>
+            {screen === "register" && <Register />}
+            {screen === "customers" && <Customers />}
+            {screen === "giftcards" && (giftCardsOn ? <GiftCards /> : plan && <div className="page"><h1>{t("Gift cards")}</h1><p className="muted">{t("Gift cards are not part of your plan yet. Contact us to turn them on.")}</p></div>)}
+            {screen === "reports" && <Reports />}
+            {screen === "payroll" && <Payroll />}
+            {screen === "settings" && <Settings />}
+          </CodeGate>
+        )}
       </main>
     </div>
+  );
+}
+
+/** Asks for the staff code again, for when the front desk is left alone. Unlocking needs the server. */
+function LockButton() {
+  const { status } = useStore();
+  const { staff } = useLocks();
+  if (!staff) return null;
+  return (
+    <button className="btn sm ghost lock-btn" disabled={status === "offline" || status === "connecting"} onClick={() => lock("staff")} title={t("Lock this device")}>
+      🔒 <span className="nav-label">{t("Lock this device")}</span>
+    </button>
   );
 }
 

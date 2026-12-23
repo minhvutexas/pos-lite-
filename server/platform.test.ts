@@ -50,7 +50,16 @@ const cookiesOf = (res: Response) => res.headers.getSetCookie().map((c) => c.spl
 
 const SALON = {
   salonName: "Amazing Nails", ownerName: "Lan Tran", email: "lan@example.com",
-  phone: "713-555-0101", username: "lan", password: "nails-pass-1", pin: "2468",
+  phone: "713-555-0101", username: "lan", password: "nails-pass-1", pin: "2468", staffPin: "1357",
+};
+
+/** Enters the staff code of SALON on this device. */
+const enterStaffCode = async (cookie: string) => {
+  const res = await fetch(`${base}/api/pin/check`, {
+    method: "POST", headers: { "Content-Type": "application/json", cookie }, body: JSON.stringify({ level: "staff", pin: SALON.staffPin }),
+  });
+  expect(res.status).toBe(200);
+  return cookie;
 };
 
 const signIn = (salon: string, username: string, password: string) => form("/login", { salon, username, password, next: "/" });
@@ -159,10 +168,10 @@ describe("salon sign-up and approval", () => {
     // A new salon starts with no services or technicians: the owner adds their own.
     expect(await stateOf(salonCookie)).toMatchObject({ services: [], staff: [] });
     expect((await stateOf(salonCookie)).settings).toMatchObject({ salonName: "Amazing Nails", phone: "713-555-0101", managerPin: "" });
-    expect(await (await get("/api/me", salonCookie)).json()).toEqual({ username: "lan", manager: false });
+    expect(await (await get("/api/me", salonCookie)).json()).toEqual({ username: "lan", staff: false, owner: false, ownerAccount: "lan", ownerCodeSet: true });
 
-    // The PIN from sign-up opens manager screens.
-    const pin = await fetch(`${base}/api/pin/check`, { method: "POST", headers: { "Content-Type": "application/json", cookie: salonCookie }, body: JSON.stringify({ pin: "2468" }) });
+    // The owner code from sign-up opens the owner screens.
+    const pin = await fetch(`${base}/api/pin/check`, { method: "POST", headers: { "Content-Type": "application/json", cookie: salonCookie }, body: JSON.stringify({ level: "owner", pin: "2468" }) });
     expect(pin.status).toBe(200);
 
     // Suspending signs the salon out on its next request.
@@ -178,7 +187,7 @@ describe("salon sign-up and approval", () => {
     await form("/signup", { ...SALON, salonName: "Pretty Nails", username: "kim", password: "pretty-pass-1" });
     salons.setStatus("00001", "active");
     salons.setStatus("00002", "active");
-    const a = cookiesOf(await signIn("00001", "lan", "nails-pass-1"));
+    const a = await enterStaffCode(cookiesOf(await signIn("00001", "lan", "nails-pass-1")));
     const b = cookiesOf(await signIn("00002", "kim", "pretty-pass-1"));
     // An account from one salon can't sign in to another.
     expect((await signIn("00002", "lan", "nails-pass-1")).status).toBe(401);
@@ -204,7 +213,9 @@ describe("salon sign-up and approval", () => {
     expect(page).toContain('value="Lan Tran"');
     expect(page).not.toContain("nails-pass-1");
     res = await form("/signup", { ...SALON, pin: "12" });
-    expect(await res.text()).toContain("PIN must be 4–8 digits");
+    expect(await res.text()).toContain("The owner code must be 4–8 digits");
+    res = await form("/signup", { ...SALON, staffPin: SALON.pin });
+    expect(await res.text()).toContain("must be different");
     res = await form("/signup", { ...SALON, email: "nope" });
     expect(await res.text()).toContain("email");
     // Failed sign-ups use up no salon ID and leave no folder behind.
@@ -308,7 +319,7 @@ describe("plans set by the site owner", () => {
     await start();
     await form("/signup", SALON);
     salons.setStatus("00001", "active");
-    return cookiesOf(await signIn("00001", "lan", "nails-pass-1"));
+    return enterStaffCode(cookiesOf(await signIn("00001", "lan", "nails-pass-1")));
   };
 
   it("keeps gift cards off until the owner turns them on", async () => {

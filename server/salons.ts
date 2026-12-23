@@ -8,7 +8,7 @@ import { CUSTOMER_LIMITS, FREE_CUSTOMER_LIMIT, type Plan } from "../src/domain/p
  * Every salon that signed up, kept in POS_DATA_DIR/salons.json.
  *
  * Each salon has its own folder (salons/<salon id>/) with its own data file, backups,
- * accounts and manager PIN, so one salon can never see another's customers or sales.
+ * accounts and codes, so one salon can never see another's customers or sales.
  * A new salon starts as "pending" and can sign in only after the site owner approves it
  * on the /admin page.
  */
@@ -46,7 +46,10 @@ export type SignUp = {
   phone?: string;
   username: string;
   password: string;
+  /** Owner code: opens Payroll and Settings. */
   pin: string;
+  /** Staff code: opens the other screens. */
+  staffPin: string;
 };
 
 export type OpenSalon = { record: SalonRecord; store: SharedState; auth: Auth };
@@ -128,7 +131,7 @@ export class Salons {
     return s;
   }
 
-  /** Checks a sign-up and makes the salon's folder, first account and manager PIN. It starts pending. */
+  /** Checks a sign-up and makes the salon's folder, first account and codes. It starts pending. */
   signUp(input: SignUp): SalonRecord {
     const salonName = clean(input.salonName, 80);
     const ownerName = clean(input.ownerName, 80);
@@ -137,13 +140,16 @@ export class Salons {
     const username = clean(input.username, 40).toLowerCase();
     const password = String(input.password ?? "");
     const pin = String(input.pin ?? "").trim();
+    const staffPin = String(input.staffPin ?? "").trim();
 
     if (!salonName) throw new AuthError("Enter your salon's name.");
     if (!ownerName) throw new AuthError("Enter your name.");
     if (!EMAIL.test(email)) throw new AuthError("Enter an email address we can reach you at.");
     if (!USERNAME.test(username)) throw new AuthError("Username: 2–32 lowercase letters, numbers, dots, dashes or underscores.");
     if (password.length < MIN_PASSWORD) throw new AuthError(`The password needs at least ${MIN_PASSWORD} characters.`);
-    if (!PIN.test(pin)) throw new AuthError("The manager PIN must be 4–8 digits.");
+    if (!PIN.test(pin)) throw new AuthError("The owner code must be 4–8 digits.");
+    if (!PIN.test(staffPin)) throw new AuthError("The staff code must be 4–8 digits.");
+    if (pin === staffPin) throw new AuthError("The owner code and the staff code must be different.");
     if (this.pendingCount() >= MAX_PENDING) {
       throw new AuthError("We have too many sign-ups waiting right now. Please try again tomorrow or contact us.", 503);
     }
@@ -154,7 +160,8 @@ export class Salons {
     try {
       const auth = new Auth(dir);
       auth.addUser(username, password);
-      auth.setPin(pin);
+      auth.setPin("staff", staffPin);
+      auth.setPin("owner", pin);
       const store = new SharedState(dir);
       store.apply(`signup-${salonId}`, {
         type: "updateSettings",

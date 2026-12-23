@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { charsPerLine, layoutLines, type PrintDoc } from "../domain/printDoc";
-import { checkPin, getMe } from "../state/account";
 import { useStore } from "../state/store";
 import { LANG_NAMES, type Lang } from "../i18n/i18n";
 import { lang, setLang, t } from "../i18n/lang";
@@ -53,106 +52,6 @@ export function StaffChip({ staffId }: { staffId: string | null }) {
   const s = state.staff.find((x) => x.id === staffId);
   if (!s) return <span className="chip muted">{t("Unassigned")}</span>;
   return <span className="chip" style={{ background: s.color }}>{s.name}</span>;
-}
-
-let unlocked = false;
-
-/**
- * Checks the manager PIN. With the POS server, the server checks it (the browser never
- * gets the PIN). Without a server (plain file hosting), it is checked on this device as before.
- */
-function usePinCheck() {
-  const { state, status } = useStore();
-  return async (pin: string): Promise<void> => {
-    if (status === "local") {
-      if (pin !== state.settings.managerPin) throw new Error(t("Wrong PIN."));
-      return;
-    }
-    await checkPin(pin);
-  };
-}
-
-/** Asks for the manager PIN before showing children (once per page load, or 12 hours on the server). */
-export function PinGate({ children }: { children: ReactNode }) {
-  const { status } = useStore();
-  const check = usePinCheck();
-  const [ok, setOk] = useState(unlocked);
-  const [pin, setPin] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  // The server remembers a PIN entered on this device earlier today, even after a reload.
-  useEffect(() => {
-    if (ok || status === "local") return;
-    getMe().then((me) => { if (me.manager) { unlocked = true; setOk(true); } }, () => {});
-  }, [ok, status]);
-
-  if (ok) return <>{children}</>;
-  const submit = async () => {
-    if (!pin || busy) return;
-    setBusy(true);
-    try {
-      await check(pin);
-      unlocked = true;
-      setOk(true);
-    } catch (e) {
-      setErr(t((e as Error).message));
-      setPin("");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="pin-gate">
-      <h2>{t("Manager PIN")}</h2>
-      <div className={`pin-dots ${err ? "shake" : ""}`}>{pin.replace(/./g, "●") || t("Enter PIN")}</div>
-      <Keypad value={pin} allowDot={false} onChange={(v) => { setErr(""); setPin(v); }} />
-      <button className="btn primary wide" disabled={!pin || busy} onClick={submit}>{busy ? t("Checking…") : t("Unlock")}</button>
-      {err && <p className="error">{err}</p>}
-      <p className="muted small">{t("The manager PIN you chose when you signed up. Change it in Settings → Accounts.")}</p>
-    </div>
-  );
-}
-
-/** Modal asking for the manager PIN (and optionally a reason) before a sensitive action. */
-export function PinPrompt({ title, askReason, onConfirm, onCancel }: {
-  title: string; askReason?: boolean; onConfirm: (reason: string) => void; onCancel: () => void;
-}) {
-  const check = usePinCheck();
-  const [pin, setPin] = useState("");
-  const [reason, setReason] = useState("");
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const confirm = async () => {
-    if (askReason && !reason.trim()) return setErr(t("Enter a reason."));
-    setBusy(true);
-    try {
-      await check(pin);
-      onConfirm(reason.trim());
-    } catch (e) {
-      setErr(t((e as Error).message));
-      setPin("");
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title={title} onClose={onCancel}>
-      {askReason && (
-        <label className="field">
-          {t("Reason")}
-          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t("e.g. customer unhappy, wrong ticket")} autoFocus />
-        </label>
-      )}
-      <div className="pin-dots">{pin.replace(/./g, "●") || t("Manager PIN")}</div>
-      <Keypad value={pin} onChange={(v) => { setErr(""); setPin(v); }} allowDot={false} />
-      {err && <p className="error">{err}</p>}
-      <div className="row end">
-        <button className="btn" onClick={onCancel}>{t("Cancel")}</button>
-        <button className="btn danger" disabled={!pin || busy} onClick={confirm}>{busy ? t("Checking…") : t("Confirm")}</button>
-      </div>
-    </Modal>
-  );
 }
 
 export function elapsed(iso: string, now: number): string {

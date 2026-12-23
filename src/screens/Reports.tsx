@@ -2,7 +2,8 @@ import { useState } from "react";
 import { dayKey, fmt } from "../domain/money";
 import { dailyReport, reportToCsv } from "../domain/report";
 import { nowIso, useStore } from "../state/store";
-import { download, PinPrompt } from "../ui/common";
+import { CodePrompt } from "../ui/codes";
+import { download } from "../ui/common";
 import { customerLabel, locale, t } from "../i18n/lang";
 import { Receipt } from "./Receipt";
 
@@ -97,7 +98,8 @@ export function Reports() {
       </table>
 
       {voidId && (
-        <PinPrompt
+        <CodePrompt
+          level="staff"
           title={t("Void ticket")}
           askReason
           onCancel={() => setVoidId(null)}

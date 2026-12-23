@@ -1,6 +1,6 @@
 import type { PosState } from "../domain/types";
 import { goToSignIn } from "./account";
-import { RejectedError, type ChangeEvent, type Op, type Snapshot, type Transport } from "./sync";
+import { LockedError, RejectedError, type ChangeEvent, type Op, type Snapshot, type Transport } from "./sync";
 
 /** Like AbortSignal.timeout, which older tablets (Safari < 16) lack. */
 function timeout(ms: number): AbortSignal {
@@ -18,6 +18,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   if (res.status === 401) goToSignIn(); // signed out, or the session ended
   const body = await res.json().catch(() => null);
   if (res.status === 400) throw new RejectedError(body?.error ?? "Refused by the server.");
+  if (res.status === 403 && body?.code === "staff_code") throw new LockedError(body.error);
   if (!res.ok) throw new Error(body?.error ?? `Server error ${res.status}`);
   return body as T;
 }
