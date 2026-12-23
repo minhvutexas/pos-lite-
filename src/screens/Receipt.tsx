@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { fmt } from "../domain/money";
 import { receiptDoc } from "../domain/printDoc";
 import { changeDue } from "../domain/ticket";
-import { printOnServer, serverPrintingAvailable, ServerPrintingOffError } from "../state/printing";
 import { useStore } from "../state/store";
+import { usePrinter } from "../state/usePrinter";
 import { localeOf, translate, type Vars } from "../i18n/i18n";
 import { t } from "../i18n/lang";
 import { Modal } from "../ui/common";
@@ -13,26 +13,7 @@ export function Receipt({ ticketId, onClose, justPaid }: { ticketId: string; onC
   const { state } = useStore();
   const tk = state.tickets.find((x) => x.id === ticketId);
   const printer = state.settings.printer;
-  const [printMsg, setPrintMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [printing, setPrinting] = useState(false);
-
-  const print = async () => {
-    if (!tk) return;
-    if (printer.mode === "browser") return window.print();
-    setPrinting(true);
-    setPrintMsg(null);
-    try {
-      // A server with printing turned off (the cloud copy) can't reach the salon's printer.
-      if (!(await serverPrintingAvailable())) throw new ServerPrintingOffError();
-      await printOnServer(printer, receiptDoc(tk, state));
-      setPrintMsg({ ok: true, text: t("Sent to the receipt printer.") });
-    } catch (e) {
-      if (e instanceof ServerPrintingOffError) return window.print();
-      setPrintMsg({ ok: false, text: `${t((e as Error).message)} ${t("You can use the print dialog instead.")}` });
-    } finally {
-      setPrinting(false);
-    }
-  };
+  const { print, printing, printMsg } = usePrinter(() => (tk ? receiptDoc(tk, state) : null));
 
   // Once, when the receipt opens. Later re-renders (e.g. the server confirming
   // the sale) must not cancel or repeat it.

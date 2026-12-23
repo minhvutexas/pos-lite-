@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { fmt, formatPhone, normalizePhone, parseMoney, centsToInput } from "../domain/money";
 import { subtotal } from "../domain/ticket";
-import { turnOrder } from "../domain/turns";
+import { turnOrder, turnsToday } from "../domain/turns";
+import { openShiftToday } from "../domain/payroll";
 import type { Ticket } from "../domain/types";
 import { atCustomerLimit } from "../domain/plan";
 import { usePlan } from "../state/plan";
@@ -22,7 +23,7 @@ export function Register() {
   const [receiptId, setReceiptId] = useState<string | null>(null);
 
   const selected = open.find((t) => t.id === selectedId) ?? null;
-  const order = turnOrder(state.turns);
+  const order = turnOrder(turnsToday(state, now));
   const busy = new Set(open.flatMap((t) => t.lines.map((l) => l.staffId)).filter(Boolean));
   const activeStaff = staffId ?? order.find((e) => !busy.has(e.staffId))?.staffId ?? order[0]?.staffId ?? null;
 
@@ -110,7 +111,7 @@ function TicketEditor({ ticket, activeStaffId, onCheckout, onDeleted }: {
   const [editingPrice, setEditingPrice] = useState<string | null>(null);
   const [priceText, setPriceText] = useState("");
   const [pickCustomer, setPickCustomer] = useState(false);
-  const activeStaff = state.staff.filter((s) => s.active);
+  const activeStaff = state.staff.filter((s) => s.active && !s.noTurns);
 
   const savePrice = (lineId: string) => {
     const cents = parseMoney(priceText);
@@ -280,8 +281,13 @@ function CustomerPicker({ ticket, onClose }: { ticket: Ticket; onClose: () => vo
 
 function TurnPanel({ selectedStaffId, onSelect, busy }: { selectedStaffId: string | null; onSelect: (id: string) => void; busy: Set<string> }) {
   const { state, dispatch } = useStore();
-  const order = turnOrder(state.turns);
-  const off = state.staff.filter((s) => s.active && !state.turns.some((e) => e.staffId === s.id));
+  const now = useNow();
+  const order = turnOrder(turnsToday(state, now));
+  const helpers = state.staff.flatMap((s) => {
+    const shift = s.noTurns && !order.some((e) => e.staffId === s.id) && openShiftToday(state.shifts, s.id, new Date(now));
+    return shift ? [{ s, shift }] : [];
+  });
+  const off = state.staff.filter((s) => s.active && !order.some((e) => e.staffId === s.id) && !helpers.some((h) => h.s.id === s.id));
   return (
     <section className="panel turn-panel">
       <div className="panel-head"><h2>{t("Turn list")}</h2></div>
@@ -306,12 +312,27 @@ function TurnPanel({ selectedStaffId, onSelect, busy }: { selectedStaffId: strin
                 <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: -0.5 })} aria-label={t("Minus half turn")} title={t("Minus half turn")}>−½</button>
                 <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: 0.5 })} aria-label={t("Plus half turn")} title={t("Plus half turn")}>+½</button>
                 <button className="btn ghost sm" onClick={() => dispatch({ type: "adjustTurn", staffId: s.id, delta: 1 })} aria-label={t("Plus one turn")} title={t("Plus one turn")}>+1</button>
-                <button className="btn ghost sm" onClick={() => dispatch({ type: "clockOut", staffId: s.id })}>{t("Out")}</button>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "clockOut", at: nowIso(), staffId: s.id })}>{t("Out")}</button>
               </div>
             </li>
           );
         })}
       </ol>
+      {helpers.length > 0 && (
+        <>
+          <h3 className="muted small">{t("Clocked in, no turns")}</h3>
+          <ul className="turns">
+            {helpers.map(({ s, shift }) => (
+              <li key={s.id} className="turn helper">
+                <span className="dot" style={{ background: s.color }} />
+                <span className="turn-name">{s.name}</span>
+                <span className="muted small">{elapsed(shift.inAt, now)}</span>
+                <button className="btn ghost sm" onClick={() => dispatch({ type: "clockOut", at: nowIso(), staffId: s.id })}>{t("Out")}</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {off.length > 0 && (
         <>
           <h3 className="muted small">{t("Clock in")}</h3>

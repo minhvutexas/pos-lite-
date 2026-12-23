@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { CheckIn } from "./screens/CheckIn";
 import { Customers } from "./screens/Customers";
 import { GiftCards } from "./screens/GiftCards";
+import { Payroll } from "./screens/Payroll";
 import { Register } from "./screens/Register";
 import { Reports } from "./screens/Reports";
 import { Settings } from "./screens/Settings";
@@ -17,6 +18,7 @@ const SCREENS = {
   customers: { label: "Customers", icon: "👥" },
   giftcards: { label: "Gift cards", icon: "🎁" },
   reports: { label: "Reports", icon: "📊" },
+  payroll: { label: "Payroll", icon: "💵" },
   settings: { label: "Settings", icon: "⚙️" },
 } as const;
 type ScreenId = keyof typeof SCREENS;
@@ -77,6 +79,7 @@ export default function App() {
         {screen === "customers" && <Customers />}
         {screen === "giftcards" && (giftCardsOn ? <GiftCards /> : plan && <div className="page"><h1>{t("Gift cards")}</h1><p className="muted">{t("Gift cards are not part of your plan yet. Contact us to turn them on.")}</p></div>)}
         {screen === "reports" && <PinGate><Reports /></PinGate>}
+        {screen === "payroll" && <PinGate><Payroll /></PinGate>}
         {screen === "settings" && <PinGate><Settings /></PinGate>}
       </main>
     </div>

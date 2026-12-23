@@ -1,9 +1,10 @@
 import { dayKey, normalizePhone } from "./money";
 import { computeTotals, paidSoFar, salesByStaff, type CheckoutInput } from "./ticket";
 import { pointsEarned as earnedPoints } from "./rewards";
+import { clockInShift, clockOutShift, paidForPeriod } from "./payroll";
 import { turnCredit } from "./turns";
 import type {
-  Customer, GiftCard, Payment, PaymentMethod, PosState, Service, Settings, Staff, Ticket,
+  Customer, GiftCard, Payment, PaymentMethod, PayrollPayment, PosState, Service, Settings, Shift, Staff, Ticket,
 } from "./types";
 
 export type Action =
@@ -17,8 +18,12 @@ export type Action =
   | { type: "payTicket"; at: string; ticketId: string; checkout: CheckoutInput; payments: Payment[] }
   | { type: "voidTicket"; at: string; ticketId: string; reason: string }
   | { type: "clockIn"; at: string; staffId: string }
-  | { type: "clockOut"; staffId: string }
+  | { type: "clockOut"; at?: string; staffId: string } // no `at`: sent by a version without hours
   | { type: "adjustTurn"; staffId: string; delta: number }
+  | { type: "saveShift"; shift: Shift }
+  | { type: "deleteShift"; shiftId: string }
+  | { type: "payStaff"; payment: PayrollPayment; alreadyPaidCents: number }
+  | { type: "undoPayStaff"; paymentId: string }
   | { type: "sellGiftCard"; at: string; code: string; amountCents: number; method: PaymentMethod; customerName: string }
   | { type: "upsertCustomer"; customer: Customer }
   | { type: "upsertService"; service: Service }
@@ -200,12 +205,45 @@ export function reducer(state: PosState, action: Action): PosState {
       };
     }
     case "clockIn": {
+      if (state.staff.find((s) => s.id === action.staffId)?.noTurns) {
+        return { ...state, shifts: clockInShift(state.shifts, action.staffId, action.at) };
+      }
       const { turnDay, turns } = turnsFor(state, action.at);
       if (turns.some((e) => e.staffId === action.staffId)) return { ...state, turnDay, turns };
-      return { ...state, turnDay, turns: [...turns, { staffId: action.staffId, clockInAt: action.at, turns: 0 }] };
+      return { ...state, turnDay, shifts: clockInShift(state.shifts, action.staffId, action.at), turns: [...turns, { staffId: action.staffId, clockInAt: action.at, turns: 0 }] };
     }
     case "clockOut":
-      return { ...state, turns: state.turns.filter((e) => e.staffId !== action.staffId) };
+      return {
+        ...state,
+        turns: state.turns.filter((e) => e.staffId !== action.staffId),
+        shifts: action.at
+          ? clockOutShift(state.shifts, action.staffId, action.at, state.turns.find((e) => e.staffId === action.staffId)?.clockInAt)
+          : state.shifts,
+      };
+    case "saveShift": {
+      const { inAt, outAt } = action.shift;
+      if (outAt && !(Date.parse(outAt) > Date.parse(inAt))) return state;
+      return { ...state, shifts: upsert(state.shifts, action.shift, (s) => s.id) };
+    }
+    case "deleteShift": {
+      const shift = state.shifts.find((s) => s.id === action.shiftId);
+      if (!shift) return state;
+      return {
+        ...state,
+        shifts: state.shifts.filter((s) => s !== shift),
+        // Removing a running shift also takes the person off the turn list, or clocking out would bring it back.
+        turns: shift.outAt ? state.turns : state.turns.filter((e) => e.staffId !== shift.staffId),
+      };
+    }
+    case "payStaff": {
+      const p = action.payment;
+      if (!(p.amountCents > 0) || state.payrollPayments.some((x) => x.id === p.id)) return state;
+      // Two devices paying the same person at once: only the first one counts.
+      if (paidForPeriod(state, p.staffId, p.periodStart) !== action.alreadyPaidCents) return state;
+      return { ...state, payrollPayments: [...state.payrollPayments, p] };
+    }
+    case "undoPayStaff":
+      return { ...state, payrollPayments: state.payrollPayments.filter((p) => p.id !== action.paymentId) };
     case "adjustTurn":
       return {
         ...state,
