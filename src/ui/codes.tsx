@@ -38,7 +38,7 @@ export function CodeGate({ level, children }: { level: Level; children: ReactNod
   return (
     <div className="pin-gate">
       <h2>{owner ? t("Owner code") : t("Staff code")}</h2>
-      <p className="muted">{owner ? t("Payroll and Settings are for the owner only.") : t("Enter the staff code to use the POS on this device.")}</p>
+      <p className="muted">{owner ? t("Payroll and Settings are for the owner only.") : t("Enter the staff code or your own code to use the POS on this device.")}</p>
       <div className={`pin-dots ${err ? "shake" : ""}`}>{dots(pin) || t("Enter code")}</div>
       <Keypad value={pin} allowDot={false} onChange={(v) => { setErr(""); setPin(v.slice(0, 8)); }} />
       <button className="btn primary wide" disabled={!pin || busy} onClick={submit}>{busy ? t("Checking…") : t("Unlock")}</button>

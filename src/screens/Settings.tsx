@@ -5,7 +5,7 @@ import { pointsEarned } from "../domain/rewards";
 import { normalizeState, seedState } from "../domain/seed";
 import type { Level } from "../domain/access";
 import type { PayType, PosState, PrinterSettings, Service, Settings as SettingsT, Staff } from "../domain/types";
-import { addAccount, changeMyPassword, getMe, listAccounts, removeAccount, resetPassword, setPin, type Account } from "../state/account";
+import { addAccount, changeMyPassword, getMe, listAccounts, removeAccount, resetPassword, setAccountPin, setPin, type Account } from "../state/account";
 import { checkPrinter, listServerPrinters, printOnServer, serverPrintingAvailable } from "../state/printing";
 import { newId, useStore } from "../state/store";
 import { CodePrompt } from "../ui/codes";
@@ -400,6 +400,10 @@ function AccountSettings() {
   const [ownerAccount, setOwnerAccount] = useState("");
   const [resetFor, setResetFor] = useState<string | null>(null);
   const [resetPass, setResetPass] = useState("");
+  const [newCode, setNewCode] = useState("");
+  const [codeFor, setCodeFor] = useState<Account | null>(null);
+  const [code, setCode] = useState("");
+  const digits = (v: string) => v.replace(/\D/g, "").slice(0, 8);
 
   const load = useCallback(() => {
     getMe().then((m) => { setMe(m.username); setOwnerAccount(m.ownerAccount); }, () => {});
@@ -425,14 +429,17 @@ function AccountSettings() {
 
       <h2>{t("Accounts")}</h2>
       <p className="muted small">{t("Everyone signs in with an account before they can open the POS. Each device stays signed in for 30 days.")}</p>
+      <p className="muted small">{t("You can also give each person their own code. It opens the same screens as the staff code, on any device, and you can change it without telling everyone else.")}</p>
       <table className="data">
-        <thead><tr><th>{t("Username")}</th><th>{t("Added")}</th><th /></tr></thead>
+        <thead><tr><th>{t("Username")}</th><th>{t("Added")}</th><th>{t("Own code")}</th><th /></tr></thead>
         <tbody>
           {accounts.map((a) => (
             <tr key={a.username}>
               <td>{a.username}{a.username === me && <span className="muted"> {t("(you)")}</span>}{a.username === ownerAccount && <span className="muted"> {t("(owner)")}</span>}</td>
               <td>{new Date(a.createdAt).toLocaleDateString(locale())}</td>
+              <td>{a.hasCode ? "✓" : "–"}</td>
               <td className="num row end">
+                <button className="btn sm" onClick={() => { setCodeFor(a); setCode(""); }}>{a.hasCode ? t("Change code") : t("Add code")}</button>
                 <button className="btn sm" onClick={() => { setResetFor(a.username); setResetPass(""); }}>{t("Reset password")}</button>
                 {a.username !== me && a.username !== ownerAccount && (
                   <button className="btn sm danger-outline" onClick={() => {
@@ -450,10 +457,11 @@ function AccountSettings() {
       <div className="form-grid">
         <label className="field">{t("Username")}<input value={newName} autoComplete="off" autoCapitalize="none" onChange={(e) => setNewName(e.target.value)} placeholder={t("e.g. frontdesk")} /></label>
         <label className="field">{t("Password (8+ characters)")}<input type="password" autoComplete="new-password" value={newPass} onChange={(e) => setNewPass(e.target.value)} /></label>
+        <label className="field">{t("Own code (optional, 4–8 digits)")}<input type="password" inputMode="numeric" autoComplete="off" value={newCode} onChange={(e) => setNewCode(digits(e.target.value))} /></label>
       </div>
       <div className="row end">
-        <button className="btn primary" disabled={!newName.trim() || newPass.length < 8}
-          onClick={() => run(() => addAccount(newName, newPass), t("Added {name}.", { name: newName.trim().toLowerCase() }), () => { setNewName(""); setNewPass(""); })}>
+        <button className="btn primary" disabled={!newName.trim() || newPass.length < 8 || (!!newCode && newCode.length < 4)}
+          onClick={() => run(() => addAccount(newName, newPass, newCode), t("Added {name}.", { name: newName.trim().toLowerCase() }), () => { setNewName(""); setNewPass(""); setNewCode(""); })}>
           {t("Add account")}
         </button>
       </div>
@@ -475,9 +483,35 @@ function AccountSettings() {
       <p className="muted small">{t("Other devices have to enter the new code after you change it. The server checks the codes; they are never sent to devices.")}</p>
       <CodeForm level="owner" title={t("Owner code")} help={t("Only for you. Opens Payroll and Settings, and works anywhere the staff code does.")}
         onSave={(pin, done) => run(() => setPin("owner", pin), t("Owner code changed."), done)} />
-      <CodeForm level="staff" title={t("Staff code")} help={t("For your team. Opens the Register, Customers, Gift cards and Reports, and confirms voids. Check-in needs no code.")}
+      <CodeForm level="staff" title={t("Staff code")} help={t("Shared by your team. Opens the Register, Customers, Gift cards and Reports, and confirms voids. Check-in needs no code.")}
         onSave={(pin, done) => run(() => setPin("staff", pin), t("Staff code changed."), done)} />
 
+      {codeFor && (
+        <Modal title={t("Code for {name}", { name: codeFor.username })} onClose={() => setCodeFor(null)}>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            const who = codeFor.username;
+            setCodeFor(null);
+            void run(() => setAccountPin(who, code), t("New code set for {name}.", { name: who }));
+          }}>
+            <label className="field">{t("New code (4–8 digits)")}
+              <input inputMode="numeric" autoComplete="off" autoFocus value={code} onChange={(e) => setCode(digits(e.target.value))} />
+            </label>
+            <p className="muted small">{t("Write it down for {name}: it can't be shown again, only changed. Devices opened with the old code lock.", { name: codeFor.username })}</p>
+            <div className="row end">
+              {codeFor.hasCode && (
+                <button className="btn danger-outline" type="button" onClick={() => {
+                  const who = codeFor.username;
+                  setCodeFor(null);
+                  void run(() => setAccountPin(who, ""), t("Removed the code of {name}.", { name: who }));
+                }}>{t("Remove code")}</button>
+              )}
+              <button className="btn" type="button" onClick={() => setCodeFor(null)}>{t("Cancel")}</button>
+              <button className="btn primary" type="submit" disabled={code.length < 4}>{t("Save code")}</button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {resetFor && (
         <Modal title={t("New password for {name}", { name: resetFor })} onClose={() => setResetFor(null)}>
           <label className="field">{t("New password (8+ characters)")}

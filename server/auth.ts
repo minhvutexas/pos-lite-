@@ -18,8 +18,12 @@ export class AuthError extends Error {
   }
 }
 
-type User = { username: string; hash: string; createdAt: string };
-type Session = { id: string; username: string; createdAt: number; lastSeen: number; staffUntil: number; ownerUntil: number };
+/** `pinHash`: this person's own code, if the owner gave them one. It opens what the staff code opens. */
+type User = { username: string; hash: string; createdAt: string; pinHash?: string };
+type Session = { id: string; username: string; createdAt: number; lastSeen: number; staffUntil: number; ownerUntil: number;
+  /** Whose own code opened this device; empty for the shared staff code or the owner code. */
+  unlockedBy?: string;
+};
 /**
  * `pinHash` is the staff code. It was the single manager PIN before there were two codes, so staff
  * who knew that PIN keep the everyday screens but not Payroll and Settings.
@@ -129,16 +133,17 @@ export class Auth {
     return { username, password, generated };
   }
 
-  listUsers(): { username: string; createdAt: string }[] {
-    return this.data.users.map(({ username, createdAt }) => ({ username, createdAt }));
+  listUsers(): { username: string; createdAt: string; hasCode: boolean }[] {
+    return this.data.users.map(({ username, createdAt, pinHash }) => ({ username, createdAt, hasCode: !!pinHash }));
   }
 
-  addUser(username: string, password: string) {
+  addUser(username: string, password: string, pin = "") {
     const name = String(username ?? "").trim().toLowerCase();
     if (!USERNAME.test(name)) throw new AuthError("Username: 2–32 letters, numbers, dots, dashes or underscores.");
     if (this.data.users.some((u) => u.username === name)) throw new AuthError(`"${name}" already exists.`);
     checkPasswordRules(password);
-    this.data.users.push({ username: name, hash: hashSecret(password), createdAt: new Date().toISOString() });
+    if (pin) this.checkNewCode(pin, name);
+    this.data.users.push({ username: name, hash: hashSecret(password), createdAt: new Date().toISOString(), ...(pin && { pinHash: hashSecret(pin) }) });
     this.save();
   }
 
@@ -154,6 +159,7 @@ export class Auth {
     if (!this.data.users.some((u) => u.username === username)) throw new AuthError("No such account.", 404);
     if (this.data.users.length === 1) throw new AuthError("You can't remove the last account.");
     this.data.users = this.data.users.filter((u) => u.username !== username);
+    this.lockOpenedBy(username);
     this.endSessionsOf(username);
   }
 
@@ -239,7 +245,8 @@ export class Auth {
     const code = String(pin ?? "");
     // The staff prompt takes the owner code too, except while owner guesses are blocked.
     const isOwner = this.hasOwnerPin() && !this.ownerPinTries.blocked(s.username, now) && checkSecret(code, this.data.ownerPinHash);
-    if (!isOwner && !(level === "staff" && checkSecret(code, this.data.pinHash))) {
+    const person = !isOwner && level === "staff" ? this.data.users.find((u) => u.pinHash && checkSecret(code, u.pinHash)) : undefined;
+    if (!isOwner && !person && !(level === "staff" && checkSecret(code, this.data.pinHash))) {
       this.staffPinTries.fail(s.id, now);
       this.ownerPinTries.fail(s.username, now);
       throw new AuthError("Wrong code.", 403);
@@ -249,6 +256,7 @@ export class Auth {
     if (isOwner) this.ownerPinTries.clear(s.username);
     s.staffUntil = now + UNLOCK_MS;
     if (level === "owner") s.ownerUntil = now + UNLOCK_MS;
+    s.unlockedBy = person?.username ?? "";
     this.save();
   }
 
@@ -269,19 +277,53 @@ export class Auth {
     this.save();
   }
 
-  /** Changes a code. Other devices have to enter the new one. */
+  /** Every code must be different, so a code says who entered it. `except`: whose code is being replaced. */
+  private checkNewCode(code: string, except: string) {
+    if (!PIN.test(code)) throw new AuthError("The code must be 4–8 digits.");
+    if (this.data.users.some((u) => u.username !== except && u.pinHash && checkSecret(code, u.pinHash))) {
+      throw new AuthError("Someone already uses that code. Pick another one.");
+    }
+    if (checkSecret(code, this.data.pinHash) || checkSecret(code, this.data.ownerPinHash)) {
+      throw new AuthError("That is already the owner code or the staff code. Pick another one.");
+    }
+  }
+
+  private lockOpenedBy(username: string, keepToken?: string) {
+    const keep = keepToken ? sha256(keepToken) : "";
+    for (const s of this.data.sessions) {
+      if (s.unlockedBy === username && s.id !== keep) s.staffUntil = s.ownerUntil = 0;
+    }
+  }
+
+  /** Gives a person their own code, changes it, or with "" takes it away. Devices opened with the old one lock. */
+  setUserPin(username: string, pin: string, keepToken?: string) {
+    const u = this.data.users.find((x) => x.username === username);
+    if (!u) throw new AuthError("No such account.", 404);
+    const code = String(pin ?? "");
+    if (code) {
+      this.checkNewCode(code, username);
+      u.pinHash = hashSecret(code);
+    } else delete u.pinHash;
+    this.lockOpenedBy(username, keepToken);
+    this.save();
+  }
+
+  /** Changes the owner code or the shared staff code. Other devices opened with the old one lock. */
   setPin(level: Level, pin: string, keepToken?: string) {
     const code = String(pin ?? "");
     if (!PIN.test(code)) throw new AuthError("The code must be 4–8 digits.");
     const other = level === "owner" ? this.data.pinHash : this.data.ownerPinHash;
     if (other && checkSecret(code, other)) throw new AuthError("The owner code and the staff code must be different.");
+    if (this.data.users.some((u) => u.pinHash && checkSecret(code, u.pinHash))) {
+      throw new AuthError("Someone already uses that code. Pick another one.");
+    }
     if (level === "owner") this.data.ownerPinHash = hashSecret(code);
     else this.data.pinHash = hashSecret(code);
     const keep = keepToken ? sha256(keepToken) : "";
     for (const s of this.data.sessions) {
       if (s.id === keep) continue;
       s.ownerUntil = 0;
-      if (level === "staff") s.staffUntil = 0;
+      if (level === "staff" && !s.unlockedBy) s.staffUntil = 0;
     }
     this.save();
   }
