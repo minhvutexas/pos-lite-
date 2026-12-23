@@ -10,7 +10,7 @@ export type Me = {
   ownerAccount: string;
   ownerCodeSet: boolean;
 };
-export type Account = { username: string; createdAt: string };
+export type Account = { username: string; createdAt: string; hasCode: boolean };
 
 /** Sends the browser to the sign-in page, then back to where it was. */
 export function goToSignIn(): never {
@@ -42,7 +42,9 @@ export const setPin = (level: Level, pin: string) => call("/api/pin", { level, p
 export const setOwnerPin = (password: string, pin: string) => call("/api/pin/owner", { password, pin });
 export const changeMyPassword = (current: string, password: string) => call("/api/me/password", { current, password });
 export const listAccounts = () => call<Account[]>("/api/users");
-export const addAccount = (username: string, password: string) => call("/api/users", { username, password });
+export const addAccount = (username: string, password: string, pin: string) => call("/api/users", { username, password, pin });
+/** Sets a person's own code; "" removes it. */
+export const setAccountPin = (username: string, pin: string) => call("/api/users/pin", { username, pin });
 export const resetPassword = (username: string, password: string) => call("/api/users/password", { username, password });
 export const removeAccount = (username: string) => call("/api/users/remove", { username });
 

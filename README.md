@@ -26,6 +26,7 @@ A point-of-sale system for nail salons. It runs in the browser on a front-desk P
 - A device asks for the staff code once, then again after 12 hours without use or when someone presses **Lock this device**.
 - Payroll and Settings lock again as soon as you leave them, reload the page, or do nothing for 10 minutes.
 - Change both codes in Settings → Accounts. Other devices then have to enter the new code. The two codes must be different.
+- **A code for each person (optional).** Settings → Accounts → **Add code** gives an account its own code. It opens what the staff code opens, on any of the salon's devices. Changing or removing it, or removing the account, locks the devices opened with it and leaves everyone else alone. The shared staff code keeps working; change it if only personal codes should.
 - Forgot the owner code? Press **Forgot the owner code?** and enter the password of the owner's account (the first account of the salon).
 - **Salons from before there were two codes:** the old manager PIN (**1234** if it was never changed) is now the staff code. The first time someone opens Payroll or Settings, the app asks for an owner code and the password of the owner's account. Reload the page on every device after updating the server.
 - Daily Reports still show each technician's commission and tips for the day, and the codes lock screens and changes, not the data a signed-in device keeps in sync. Give the accounts only to people you trust.

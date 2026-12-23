@@ -139,8 +139,14 @@ export function createApi(
           return send(res, 200, auth.listUsers());
         case "POST /api/users": {
           requireOwner(who);
-          const { username, password } = (await readJson(req)) as { username: string; password: string };
-          auth.addUser(username, password);
+          const { username, password, pin } = (await readJson(req)) as { username: string; password: string; pin?: string };
+          auth.addUser(username, password, String(pin ?? ""));
+          return send(res, 200, { ok: true });
+        }
+        case "POST /api/users/pin": {
+          requireOwner(who);
+          const { username, pin } = (await readJson(req)) as { username: string; pin: string };
+          auth.setUserPin(username, pin, token);
           return send(res, 200, { ok: true });
         }
         case "POST /api/users/password": {

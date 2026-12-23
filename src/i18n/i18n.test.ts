@@ -42,6 +42,7 @@ const INDIRECT = [
   "Wrong salon ID, username or password.", "Enter your salon's name.", "Enter your name.",
   "The password needs at least 8 characters.", "The owner code must be 4–8 digits.", "The staff code must be 4–8 digits.",
   "Wrong username or password.", "Too many wrong tries. Wait 15 minutes, then try again.",
+  "Someone already uses that code. Pick another one.", "That is already the owner code or the staff code. Pick another one.",
   "Wrong code.", "Too many wrong codes. Wait 10 minutes.", "The code must be 4–8 digits.", "Enter the owner code first.",
   "Enter the staff code first.", "Choose an owner code first.", "That password is wrong.", "You can't remove the owner's account.",
   "The owner code and the staff code must be different.", "Can't reach the POS server.",

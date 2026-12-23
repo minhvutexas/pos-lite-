@@ -382,6 +382,42 @@ describe("HTTP API", () => {
     expect((await post("/api/pin/check", { level: "staff", pin: "5555" }, desk)).status).toBe(200);
   });
 
+  it("lets the owner give each person their own code, change it and take it away", async () => {
+    await setOwnerCode();
+    const desk = await signIn("owner", "salon-pass-1");
+    const pin = (username: string, code: string, c = cookie) => post("/api/users/pin", { username, pin: code }, c);
+    const enter = async (code: string, level = "staff") => (await post("/api/pin/check", { level, pin: code }, desk)).status;
+    const deskOpen = async () => ((await (await get("/api/me", desk)).json()) as { staff: boolean }).staff;
+
+    expect((await post("/api/users", { username: "kim", password: "kim-pass-1", pin: "2222" })).status).toBe(200);
+    expect((await post("/api/users", { username: "vy", password: "vy-pass-12" })).status).toBe(200);
+    expect(await (await get("/api/users")).json()).toMatchObject([{ username: "owner", hasCode: false }, { username: "kim", hasCode: true }, { username: "vy", hasCode: false }]);
+    expect(await enter("2222")).toBe(200);
+    expect((await pin("vy", "3333", desk)).status).toBe(403); // only the owner
+    expect(await enter("2222", "owner")).toBe(403); // not Payroll or Settings
+    for (const taken of ["2222", "1234", "7777", "12"]) expect((await pin("vy", taken)).status, taken).toBe(400);
+    expect((await post("/api/pin", { level: "staff", pin: "2222" })).status).toBe(400);
+    expect((await pin("nobody", "3333")).status).toBe(404);
+    expect((await pin("vy", "3333")).status).toBe(200);
+    expect(await deskOpen()).toBe(true); // someone else's code doesn't matter here
+
+    // A new staff code leaves a device opened with a personal code alone; a new personal code locks it.
+    await post("/api/pin", { level: "staff", pin: "5555" });
+    expect(await deskOpen()).toBe(true);
+    expect((await pin("kim", "4444")).status).toBe(200);
+    expect(await deskOpen()).toBe(false);
+    expect(await enter("2222")).toBe(403);
+    expect(await enter("4444")).toBe(200);
+    expect((await pin("kim", "")).status).toBe(200);
+    expect(await deskOpen()).toBe(false);
+    expect(await enter("4444")).toBe(403);
+
+    expect(await enter("3333")).toBe(200);
+    await post("/api/users/remove", { username: "vy" });
+    expect(await deskOpen()).toBe(false);
+    expect(await enter("3333")).toBe(403);
+  });
+
   it("sets the owner code only with the password of the owner's account", async () => {
     await setOwnerCode();
     await post("/api/users", { username: "desk", password: "front-desk-1" });
